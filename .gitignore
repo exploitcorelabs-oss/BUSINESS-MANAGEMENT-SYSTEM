@@ -10,3 +10,4 @@ frontend/dist/
 # Local env
 .env
 backups/
+*.tsbuildinfo
