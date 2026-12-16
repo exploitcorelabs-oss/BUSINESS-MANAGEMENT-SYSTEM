@@ -91,10 +91,9 @@ public class ReportService {
         BigDecimal salesTotal = dec(s.get("total"));
         BigDecimal refundTotal = dec(r.get("total"));
         BigDecimal withoutCost = dec(profit.get("without_cost"));
-        String note = "Estimate only. Uses the cost price recorded on each product at the time of sale, excludes tax, "
-                + "and leaves out items sold without a cost price"
-                + (withoutCost.signum() > 0 ? " (" + withoutCost + " of revenue in this period)." : ".")
-                + " Refunded quantities are removed from the sales they belong to.";
+        String note = "Estimate only. Uses the cost price recorded on each item at the time of sale, excludes tax, "
+                + "and leaves out items sold without a cost price. Refunded quantities are removed from the sales "
+                + "they belong to.";
         return new ReportDtos.Summary(from, to, c.business().getCurrency(), ((Number) s.get("cnt")).longValue(),
                 dec(s.get("subtotal")), dec(s.get("discount")), dec(s.get("tax")), salesTotal,
                 ((Number) r.get("cnt")).longValue(), refundTotal, dec(r.get("tax")), salesTotal.subtract(refundTotal),

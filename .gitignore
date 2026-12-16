@@ -9,3 +9,4 @@ frontend/dist/
 .DS_Store
 # Local env
 .env
+backups/
