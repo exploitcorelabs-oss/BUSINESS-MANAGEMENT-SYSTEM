@@ -1,0 +1,34 @@
+package com.bms.business;
+
+import com.bms.common.BaseTimestamps;
+import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.Setter;
+
+import java.math.BigDecimal;
+
+@Entity
+@Table(name = "businesses")
+@Getter
+@Setter
+public class Business extends BaseTimestamps {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    private String name;
+    private String currency;
+    private String timezone;
+    private boolean pricesIncludeTax;
+    private BigDecimal defaultTaxRate;
+    private String taxLabel;
+    private String taxNumber;
+    private boolean allowNegativeStock;
+    private boolean discountsEnabled;
+    private String receiptPrefix;
+    private long nextReceiptNumber;
+    private long nextRefundNumber;
+    private String address;
+    private String phone;
+    private String receiptFooter;
+}

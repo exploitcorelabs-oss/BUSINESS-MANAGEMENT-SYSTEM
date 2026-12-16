@@ -1,0 +1,10 @@
+spring:
+  datasource:
+    url: ${TEST_DB_URL:jdbc:postgresql://localhost:5432/bms_test}
+    username: ${TEST_DB_USER:bms}
+    password: ${TEST_DB_PASSWORD:bms}
+app:
+  seed:
+    enabled: false
+  registration:
+    enabled: true

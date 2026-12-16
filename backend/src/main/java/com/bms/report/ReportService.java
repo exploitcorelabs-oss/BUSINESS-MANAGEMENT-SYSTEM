@@ -1,0 +1,195 @@
+package com.bms.report;
+
+import com.bms.business.Business;
+import com.bms.business.BusinessService;
+import com.bms.common.DateRange;
+import com.bms.common.Money;
+import com.bms.sale.PaymentMethod;
+import com.bms.security.CurrentUser;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.sql.Timestamp;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.*;
+
+/**
+ * Report queries. Sales are counted by the time they were completed; refunds by the time they were issued, so a
+ * refund of an older sale reduces the period in which it happened.
+ */
+@Service
+@Transactional(readOnly = true)
+public class ReportService {
+    private final NamedParameterJdbcTemplate jdbc;
+    private final BusinessService businesses;
+
+    public ReportService(NamedParameterJdbcTemplate jdbc, BusinessService businesses) {
+        this.jdbc = jdbc;
+        this.businesses = businesses;
+    }
+
+    private record Ctx(Business business, MapSqlParameterSource params) {}
+
+    private Ctx ctx(LocalDate from, LocalDate to) {
+        Business b = businesses.get(CurrentUser.businessId());
+        DateRange range = DateRange.of(from, to, ZoneId.of(b.getTimezone()));
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("bid", b.getId())
+                .addValue("from", Timestamp.from(range.fromOrMin()))
+                .addValue("to", Timestamp.from(range.toOrMax()))
+                .addValue("tz", b.getTimezone());
+        return new Ctx(b, params);
+    }
+
+    public ReportDtos.Summary summary(LocalDate from, LocalDate to) {
+        Ctx c = ctx(from, to);
+        Map<String, Object> s = jdbc.queryForMap("""
+                select count(*) as cnt, coalesce(sum(subtotal),0) as subtotal, coalesce(sum(discount_total),0) as discount,
+                       coalesce(sum(tax_total),0) as tax, coalesce(sum(total),0) as total
+                from sales where business_id = :bid and created_at >= :from and created_at < :to
+                """, c.params());
+        Map<String, Object> r = jdbc.queryForMap("""
+                select count(*) as cnt, coalesce(sum(total),0) as total, coalesce(sum(tax_total),0) as tax
+                from refunds where business_id = :bid and created_at >= :from and created_at < :to
+                """, c.params());
+        List<ReportDtos.MethodTotal> payments = methodTotals("""
+                select p.method, count(*) as cnt, coalesce(sum(p.amount),0) as amount
+                from sale_payments p join sales s on s.id = p.sale_id
+                where s.business_id = :bid and s.created_at >= :from and s.created_at < :to
+                group by p.method
+                """, c.params());
+        List<ReportDtos.MethodTotal> refunds = methodTotals("""
+                select method, count(*) as cnt, coalesce(sum(total),0) as amount
+                from refunds where business_id = :bid and created_at >= :from and created_at < :to
+                group by method
+                """, c.params());
+        List<ReportDtos.MethodTotal> net = new ArrayList<>();
+        for (int i = 0; i < PaymentMethod.values().length; i++) {
+            net.add(new ReportDtos.MethodTotal(PaymentMethod.values()[i], payments.get(i).count(),
+                    payments.get(i).amount().subtract(refunds.get(i).amount())));
+        }
+        Map<String, Object> profit = jdbc.queryForMap("""
+                select
+                  coalesce(sum(case when i.cost_price is not null then
+                      (i.line_total - i.tax_amount) * (i.quantity - i.refunded_quantity) / i.quantity
+                      - i.cost_price * (i.quantity - i.refunded_quantity) end), 0) as profit,
+                  coalesce(sum(case when i.cost_price is not null then
+                      (i.line_total - i.tax_amount) * (i.quantity - i.refunded_quantity) / i.quantity end), 0) as with_cost,
+                  coalesce(sum(case when i.cost_price is null then
+                      (i.line_total - i.tax_amount) * (i.quantity - i.refunded_quantity) / i.quantity end), 0) as without_cost
+                from sale_items i join sales s on s.id = i.sale_id
+                where s.business_id = :bid and s.created_at >= :from and s.created_at < :to
+                """, c.params());
+        Long lowStock = jdbc.queryForObject("""
+                select count(*) from products where business_id = :bid and active and stock_quantity <= low_stock_threshold
+                """, c.params(), Long.class);
+
+        BigDecimal salesTotal = dec(s.get("total"));
+        BigDecimal refundTotal = dec(r.get("total"));
+        BigDecimal withoutCost = dec(profit.get("without_cost"));
+        String note = "Estimate only. Uses the cost price recorded on each product at the time of sale, excludes tax, "
+                + "and leaves out items sold without a cost price"
+                + (withoutCost.signum() > 0 ? " (" + withoutCost + " of revenue in this period)." : ".")
+                + " Refunded quantities are removed from the sales they belong to.";
+        return new ReportDtos.Summary(from, to, c.business().getCurrency(), ((Number) s.get("cnt")).longValue(),
+                dec(s.get("subtotal")), dec(s.get("discount")), dec(s.get("tax")), salesTotal,
+                ((Number) r.get("cnt")).longValue(), refundTotal, dec(r.get("tax")), salesTotal.subtract(refundTotal),
+                payments, refunds, net,
+                new ReportDtos.ProfitEstimate(dec(profit.get("profit")), dec(profit.get("with_cost")), withoutCost, note),
+                lowStock == null ? 0 : lowStock);
+    }
+
+    public List<ReportDtos.ProductSales> salesByProduct(LocalDate from, LocalDate to) {
+        Ctx c = ctx(from, to);
+        // Sold quantities by sale date; refunded quantities by refund date, joined per product.
+        return jdbc.query("""
+                with sold as (
+                    select i.product_id, sum(i.quantity) as qty, sum(i.line_total) as amount
+                    from sale_items i join sales s on s.id = i.sale_id
+                    where s.business_id = :bid and s.created_at >= :from and s.created_at < :to
+                    group by i.product_id
+                ), returned as (
+                    select ri.product_id, sum(ri.quantity) as qty, sum(ri.amount) as amount
+                    from refund_items ri join refunds r on r.id = ri.refund_id
+                    where r.business_id = :bid and r.created_at >= :from and r.created_at < :to
+                    group by ri.product_id
+                )
+                select p.id, p.name, p.barcode, p.category,
+                       coalesce(sold.qty,0) as qty_sold, coalesce(returned.qty,0) as qty_returned,
+                       coalesce(sold.amount,0) as sold_amount, coalesce(returned.amount,0) as returned_amount
+                from products p
+                left join sold on sold.product_id = p.id
+                left join returned on returned.product_id = p.id
+                where p.business_id = :bid and (sold.product_id is not null or returned.product_id is not null)
+                order by coalesce(sold.qty,0) desc, p.name
+                """, c.params(), (rs, i) -> {
+            BigDecimal sold = Money.round(rs.getBigDecimal("sold_amount"));
+            BigDecimal returned = Money.round(rs.getBigDecimal("returned_amount"));
+            return new ReportDtos.ProductSales(rs.getLong("id"), rs.getString("name"), rs.getString("barcode"),
+                    rs.getString("category"), rs.getLong("qty_sold"), rs.getLong("qty_returned"), sold, returned,
+                    sold.subtract(returned));
+        });
+    }
+
+    public List<ReportDtos.DailyTotal> daily(LocalDate from, LocalDate to) {
+        Ctx c = ctx(from, to);
+        Map<LocalDate, ReportDtos.DailyTotal> byDay = new TreeMap<>();
+        jdbc.query("""
+                select (created_at at time zone :tz)::date as day, count(*) as cnt, sum(total) as total
+                from sales where business_id = :bid and created_at >= :from and created_at < :to
+                group by 1
+                """, c.params(), rs -> {
+            LocalDate day = rs.getObject("day", LocalDate.class);
+            byDay.put(day, new ReportDtos.DailyTotal(day, rs.getLong("cnt"), Money.round(rs.getBigDecimal("total")), Money.zero()));
+        });
+        jdbc.query("""
+                select (created_at at time zone :tz)::date as day, sum(total) as total
+                from refunds where business_id = :bid and created_at >= :from and created_at < :to
+                group by 1
+                """, c.params(), rs -> {
+            LocalDate day = rs.getObject("day", LocalDate.class);
+            ReportDtos.DailyTotal d = byDay.getOrDefault(day, new ReportDtos.DailyTotal(day, 0, Money.zero(), Money.zero()));
+            byDay.put(day, new ReportDtos.DailyTotal(day, d.salesCount(), d.salesTotal(), Money.round(rs.getBigDecimal("total"))));
+        });
+        return new ArrayList<>(byDay.values());
+    }
+
+    public List<ReportDtos.StockRow> stock(boolean lowOnly) {
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("bid", CurrentUser.businessId())
+                .addValue("lowOnly", lowOnly);
+        return jdbc.query("""
+                select id, name, barcode, category, stock_quantity, low_stock_threshold, selling_price, cost_price
+                from products
+                where business_id = :bid and active and (:lowOnly = false or stock_quantity <= low_stock_threshold)
+                order by (stock_quantity <= low_stock_threshold) desc, name
+                """, params, (rs, i) -> {
+            int qty = rs.getInt("stock_quantity");
+            int threshold = rs.getInt("low_stock_threshold");
+            BigDecimal cost = rs.getBigDecimal("cost_price");
+            return new ReportDtos.StockRow(rs.getLong("id"), rs.getString("name"), rs.getString("barcode"),
+                    rs.getString("category"), qty, threshold, qty <= threshold, rs.getBigDecimal("selling_price"), cost,
+                    cost == null ? null : Money.round(cost.multiply(BigDecimal.valueOf(Math.max(qty, 0)))));
+        });
+    }
+
+    private List<ReportDtos.MethodTotal> methodTotals(String sql, MapSqlParameterSource params) {
+        Map<PaymentMethod, ReportDtos.MethodTotal> m = new EnumMap<>(PaymentMethod.class);
+        for (PaymentMethod method : PaymentMethod.values()) {
+            m.put(method, new ReportDtos.MethodTotal(method, 0, Money.zero()));
+        }
+        jdbc.query(sql, params, rs -> {
+            PaymentMethod method = PaymentMethod.valueOf(rs.getString("method"));
+            m.put(method, new ReportDtos.MethodTotal(method, rs.getLong("cnt"), Money.round(rs.getBigDecimal("amount"))));
+        });
+        return new ArrayList<>(m.values());
+    }
+
+    private static BigDecimal dec(Object o) {
+        return o == null ? Money.zero() : Money.round(new BigDecimal(o.toString()));
+    }
+}
