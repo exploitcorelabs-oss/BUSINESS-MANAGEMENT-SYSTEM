@@ -8,15 +8,18 @@ import AccountPage from './pages/AccountPage';
 import AuditPage from './pages/AuditPage';
 import CheckoutPage from './pages/CheckoutPage';
 import CustomersPage from './pages/CustomersPage';
+import ExpensesPage from './pages/ExpensesPage';
 import HomePage from './pages/HomePage';
 import InventoryPage from './pages/InventoryPage';
 import LoginPage from './pages/LoginPage';
 import ProductsPage from './pages/ProductsPage';
+import PurchasingPage from './pages/PurchasingPage';
 import RegisterPage from './pages/RegisterPage';
 import ReportsPage from './pages/ReportsPage';
 import SaleDetailPage from './pages/SaleDetailPage';
 import SalesPage from './pages/SalesPage';
 import SettingsPage from './pages/SettingsPage';
+import ShiftPage from './pages/ShiftPage';
 import UsersPage from './pages/UsersPage';
 
 /** Hides pages a role cannot use. The server enforces the same rules on every request. */
@@ -46,8 +49,11 @@ export default function App() {
         <Route path="sales/:id" element={<SaleDetailPage />} />
         <Route path="products" element={<ProductsPage />} />
         <Route path="customers" element={<CustomersPage />} />
+        <Route path="cash-drawer" element={<ShiftPage />} />
         <Route path="account" element={<AccountPage />} />
         <Route path="inventory" element={<Allow roles={managers}><InventoryPage /></Allow>} />
+        <Route path="purchasing" element={<Allow roles={managers}><PurchasingPage /></Allow>} />
+        <Route path="expenses" element={<Allow roles={managers}><ExpensesPage /></Allow>} />
         <Route path="reports" element={<Allow roles={managers}><ReportsPage /></Allow>} />
         <Route path="users" element={<Allow roles={['OWNER']}><UsersPage /></Allow>} />
         <Route path="settings" element={<Allow roles={['OWNER']}><SettingsPage /></Allow>} />

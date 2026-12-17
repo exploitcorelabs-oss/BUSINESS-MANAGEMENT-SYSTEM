@@ -67,6 +67,11 @@ public class ReportController {
                 s.paymentsByMethod().forEach(m -> rows.add(List.of("Payments " + m.method(), m.amount())));
                 s.refundsByMethod().forEach(m -> rows.add(List.of("Refunds " + m.method(), m.amount())));
                 rows.add(List.of("Estimated gross profit (estimate)", s.profit().estimatedGrossProfit()));
+                s.expensesByCategory().forEach(e -> rows.add(List.of("Expenses " + e.category(), e.amount())));
+                rows.add(List.of("Expenses total", s.expensesTotal()));
+                rows.add(List.of("Estimated net profit (estimate)", s.estimatedNetProfit()));
+                rows.add(List.of("Credit repayments collected", s.creditCollected()));
+                rows.add(List.of("Owed by customers now", s.outstandingCredit()));
                 csv = Csv.write(List.of("Metric (" + s.currency() + ")", "Value"), rows);
             }
             case "sales-by-product" -> csv = Csv.write(

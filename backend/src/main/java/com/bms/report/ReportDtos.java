@@ -18,7 +18,11 @@ public final class ReportDtos {
                           BigDecimal discountTotal, BigDecimal taxTotal, BigDecimal salesTotal, long refundCount,
                           BigDecimal refundTotal, BigDecimal refundTaxTotal, BigDecimal netSales,
                           List<MethodTotal> paymentsByMethod, List<MethodTotal> refundsByMethod,
-                          List<MethodTotal> netByMethod, ProfitEstimate profit, long lowStockCount) {}
+                          List<MethodTotal> netByMethod, ProfitEstimate profit, long lowStockCount,
+                          BigDecimal expensesTotal, List<ExpenseCategory> expensesByCategory,
+                          BigDecimal estimatedNetProfit, BigDecimal creditCollected, BigDecimal outstandingCredit) {}
+
+    public record ExpenseCategory(String category, BigDecimal amount) {}
 
     public record ProductSales(Long productId, String productName, String barcode, String category,
                                long quantitySold, long quantityRefunded, BigDecimal salesAmount,
