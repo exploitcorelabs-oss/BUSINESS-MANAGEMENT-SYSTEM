@@ -3,6 +3,7 @@ import { api, ApiError, errorMessage } from '../api/client';
 import type { Product } from '../api/types';
 import { useBusiness } from '../auth/AuthContext';
 import { money } from '../lib/format';
+import CameraScanner, { CameraButton } from './CameraScanner';
 import { ErrorBanner, Field } from './ui';
 
 interface Props {
@@ -34,6 +35,7 @@ export default function ProductForm({ product, presetBarcode, onSaved, onCancel,
   const [error, setError] = useState<ApiError | string | null>(null);
   const [busy, setBusy] = useState(false);
   const [categories, setCategories] = useState<string[]>([]);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const barcodeRef = useRef<HTMLInputElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
 
@@ -46,8 +48,8 @@ export default function ProductForm({ product, presetBarcode, onSaved, onCancel,
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
   const fe = (f: string) => (error instanceof ApiError ? error.fieldError(f) : undefined);
 
-  const checkBarcode = async () => {
-    const code = form.barcode.trim();
+  const checkBarcode = async (value = form.barcode) => {
+    const code = value.trim();
     setExisting(null);
     if (!code || code === product?.barcode) return;
     try {
@@ -91,12 +93,13 @@ export default function ProductForm({ product, presetBarcode, onSaved, onCancel,
   return (
     <form onSubmit={submit} className="form">
       <ErrorBanner message={error instanceof ApiError ? error.message : error} />
-      <Field label="Barcode" hint="Scan or type it. Leave empty for items without a barcode." error={fe('barcode')}>
+      <Field label="Barcode" hint="Scan it with a USB scanner or the camera, or type it. Leave empty for items without a barcode." error={fe('barcode')}>
+        <div className="input-with-button">
         <input
           ref={barcodeRef}
           value={form.barcode}
           onChange={set('barcode')}
-          onBlur={checkBarcode}
+          onBlur={() => checkBarcode()}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault(); // scanners send Enter; move on instead of submitting
@@ -107,7 +110,20 @@ export default function ProductForm({ product, presetBarcode, onSaved, onCancel,
           maxLength={64}
           autoComplete="off"
         />
+          <CameraButton onClick={() => setCameraOpen(true)} />
+        </div>
       </Field>
+      {cameraOpen && (
+        <CameraScanner
+          title="Scan product barcode"
+          onClose={() => setCameraOpen(false)}
+          onDetected={(code) => {
+            setForm((f) => ({ ...f, barcode: code }));
+            checkBarcode(code);
+            setTimeout(() => nameRef.current?.focus(), 0);
+          }}
+        />
+      )}
       {existing && (
         <div className="alert alert-warn">
           <div>

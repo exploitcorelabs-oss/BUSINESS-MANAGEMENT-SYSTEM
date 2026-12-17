@@ -294,3 +294,19 @@ input[type='checkbox'], input[type='radio'] { min-height: auto; width: 18px; hei
   .print-area { position: absolute; left: 0; top: 0; border: none; max-width: 80mm; margin: 0; }
   .no-print { display: none !important; }
 }
+
+/* Camera barcode scanning */
+.camera-btn { display: inline-flex; align-items: center; gap: 0.35rem; white-space: nowrap; }
+.input-with-button { display: flex; gap: 0.5rem; }
+.input-with-button > input { flex: 1; min-width: 0; }
+.camera-view { position: relative; background: #000; border-radius: 8px; overflow: hidden; aspect-ratio: 4 / 3; max-height: 60vh; }
+.camera-video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.camera-frame { position: absolute; left: 12%; right: 12%; top: 30%; bottom: 30%; border: 3px solid rgba(255, 255, 255, 0.9); border-radius: 8px; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.35); pointer-events: none; }
+.camera-overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 600; }
+.camera-hint { margin: 0.6rem 0 0; }
+.camera-status { margin-top: 0.6rem; }
+.camera-actions { flex-wrap: wrap; margin-top: 0.8rem; }
+.camera-actions select { flex: 1; min-width: 160px; }
+@media (max-width: 640px) {
+  .camera-btn span { display: none; }
+}
