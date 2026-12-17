@@ -371,4 +371,37 @@ export const sw: Record<string, string> = {
   'Business created': 'Biashara imesajiliwa',
   'Customer created': 'Mteja ameongezwa',
   'Customer updated': 'Mteja amehaririwa',
+  // Camera barcode scanning
+  'Scan with camera': 'Skani kwa kamera',
+  'Camera preview': 'Picha ya kamera',
+  'Starting camera…': 'Inawasha kamera…',
+  'Hold the barcode inside the box, about 10–20 cm from the camera.': 'Shika msimbopau ndani ya kisanduku, karibu sm 10–20 kutoka kwenye kamera.',
+  'Each item is added once; move it away and back to add another.': 'Kila bidhaa inaongezwa mara moja; iondoe kisha uirudishe ili kuongeza nyingine.',
+  'Last scan: {code}': 'Iliyoskaniwa mwisho: {code}',
+  Camera: 'Kamera',
+  'Back camera (default)': 'Kamera ya nyuma (kawaida)',
+  'Camera {n}': 'Kamera {n}',
+  'Light off': 'Zima taa',
+  'Light on': 'Washa taa',
+  Done: 'Maliza',
+  'Scan a barcode with the camera': 'Skani msimbopau kwa kamera',
+  'Scan it with a USB scanner or the camera, or type it. Leave empty for items without a barcode.':
+    'Skani kwa skana ya USB au kamera, au uandike. Acha wazi kwa bidhaa zisizo na msimbopau.',
+  'Scan product barcode': 'Skani msimbopau wa bidhaa',
+  'Scan to receive': 'Skani ili kupokea',
+  'Scan a product to receive stock': 'Skani bidhaa ili kupokea mzigo',
+  'Find a product by barcode': 'Tafuta bidhaa kwa msimbopau',
+  'Scan items with camera': 'Skani bidhaa kwa kamera',
+  'No browser window.': 'Hakuna dirisha la kivinjari.',
+  'The browser only allows the camera on a secure (https://) address or on localhost. Open this app over HTTPS to scan with the camera, or use a USB scanner or type the code.':
+    'Kivinjari kinaruhusu kamera kwenye anwani salama (https://) au localhost tu. Fungua programu hii kupitia HTTPS ili kuskani kwa kamera, au tumia skana ya USB au uandike msimbo.',
+  'This browser does not support camera access. Use a USB scanner or type the code.':
+    'Kivinjari hiki hakiwezi kutumia kamera. Tumia skana ya USB au uandike msimbo.',
+  'Camera permission was refused. Allow the camera for this site in the browser settings, then try again.':
+    'Ruhusa ya kamera imekataliwa. Ruhusu kamera kwa tovuti hii kwenye mipangilio ya kivinjari, kisha ujaribu tena.',
+  'No camera was found on this device.': 'Hakuna kamera iliyopatikana kwenye kifaa hiki.',
+  'The camera is busy in another app or tab. Close it there and try again.':
+    'Kamera inatumika na programu au kichupo kingine. Ifunge huko kisha ujaribu tena.',
+  'Could not start the camera.': 'Imeshindwa kuwasha kamera.',
+  'Could not start the camera: {reason}': 'Imeshindwa kuwasha kamera: {reason}',
 };

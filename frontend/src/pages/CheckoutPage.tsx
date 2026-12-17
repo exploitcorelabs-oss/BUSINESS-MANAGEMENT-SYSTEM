@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { api, ApiError, errorMessage } from '../api/client';
 import type { Customer, Page, PaymentMethod, Product, SaleDetail } from '../api/types';
 import { useAuth, useBusiness } from '../auth/AuthContext';
+import CameraScanner, { CameraButton } from '../components/CameraScanner';
 import CustomerPicker from '../components/CustomerPicker';
 import ProductForm from '../components/ProductForm';
 import Receipt from '../components/Receipt';
@@ -51,8 +52,9 @@ export default function CheckoutPage() {
   const [quickAdd, setQuickAdd] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
   const [completed, setCompleted] = useState<SaleDetail | null>(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const scanRef = useRef<HTMLInputElement>(null);
-  const modalOpen = paying || !!completed || quickAdd !== null || choices !== null;
+  const modalOpen = paying || !!completed || quickAdd !== null || choices !== null || cameraOpen;
 
   useEffect(() => {
     sessionStorage.setItem(CART_KEY, JSON.stringify({ lines, requestId }));
@@ -88,22 +90,23 @@ export default function CheckoutPage() {
     [t],
   );
 
-  const lookup = async (e?: FormEvent) => {
-    e?.preventDefault();
-    const value = code.trim();
-    if (!value || lookupBusy) return;
-    setCode('');
+  /** Looks a code up and adds it to the cart. Returns true if a product was added. */
+  const lookupValue = async (value: string): Promise<boolean> => {
     setLookupBusy(true);
     try {
       const p = await api.get<Product>(`/api/products/barcode/${encodeURIComponent(value)}`);
       addProduct(p);
+      return p.active;
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) {
         // Not a barcode: try it as a name search.
         try {
           const res = await api.get<Page<Product>>('/api/products', { q: value, size: 10 });
-          if (res.content.length === 1) addProduct(res.content[0]);
-          else if (res.content.length > 1) setChoices(res.content);
+          if (res.content.length === 1) {
+            addProduct(res.content[0]);
+            return res.content[0].active;
+          }
+          if (res.content.length > 1) setChoices(res.content);
           else setNotice({ tone: 'error', text: t('No product found for “{code}”.', { code: value }), unknownBarcode: value });
         } catch (err2) {
           setNotice({ tone: 'error', text: errorMessage(err2) });
@@ -111,10 +114,25 @@ export default function CheckoutPage() {
       } else {
         setNotice({ tone: 'error', text: errorMessage(err) });
       }
+      return false;
     } finally {
       setLookupBusy(false);
-      focusScan();
     }
+  };
+
+  const lookup = async (e?: FormEvent) => {
+    e?.preventDefault();
+    const value = code.trim();
+    if (!value || lookupBusy) return;
+    setCode('');
+    await lookupValue(value);
+    focusScan();
+  };
+
+  const cameraScan = async (value: string) => {
+    const added = await lookupValue(value);
+    // Unknown codes, several matches and errors need the cashier: close the camera so they can see and act.
+    if (!added) setCameraOpen(false);
   };
 
   const updateLine = (id: number, patch: Partial<CartLine>) =>
@@ -128,6 +146,7 @@ export default function CheckoutPage() {
     taxRate: l.product.taxRate,
   }));
   const totals = cartTotals(calcLines, business.pricesIncludeTax);
+  const itemCount = lines.reduce((s, l) => s + (l.quantity || 0), 0);
   const invalidLine = lines.some((l) => !(l.quantity >= 1) || (l.discount !== '' && Number.isNaN(toCents(l.discount))));
 
   const refreshPrices = async () => {
@@ -175,6 +194,7 @@ export default function CheckoutPage() {
           <button className="btn" disabled={lookupBusy}>
             {t('Add')}
           </button>
+          <CameraButton onClick={() => (setNotice(null), setCameraOpen(true))} />
         </form>
         {notice && (
           <div className={`notice notice-${notice.tone}`} role="status">
@@ -296,6 +316,23 @@ export default function CheckoutPage() {
           {t('Clear sale')}
         </button>
       </aside>
+
+      {cameraOpen && (
+        <CameraScanner
+          title={t('Scan items with camera')}
+          continuous
+          onDetected={cameraScan}
+          onClose={() => setCameraOpen(false)}
+          status={
+            notice && (
+              <div className={`notice notice-${notice.tone}`} role="status">
+                {notice.text}
+                {notice.tone === 'ok' && ` · ${t('{n} items', { n: itemCount })} · ${fmt(fromCents(totals.totalCents))}`}
+              </div>
+            )
+          }
+        />
+      )}
 
       {choices && (
         <Modal title={t('Choose a product')} onClose={() => setChoices(null)}>

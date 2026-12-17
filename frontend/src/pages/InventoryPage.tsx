@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { api, errorMessage } from '../api/client';
 import type { Movement, MovementType, Page, Product } from '../api/types';
 import { useBusiness } from '../auth/AuthContext';
+import CameraScanner, { CameraButton } from '../components/CameraScanner';
 import { DataState, ErrorBanner, Field, Modal, Pagination, StatusPill } from '../components/ui';
 import { useT } from '../i18n/I18nProvider';
 import { formatDateTime, movementLabels } from '../lib/format';
@@ -19,7 +20,19 @@ export default function InventoryPage() {
   const [mType, setMType] = useState<MovementType | ''>('');
   const [mProduct, setMProduct] = useState<Product | null>(null);
   const [mPage, setMPage] = useState(0);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const dq = useDebounced(q);
+
+  // Scanning a known product opens "Receive stock" for it; anything else becomes the search text.
+  const cameraScan = async (code: string) => {
+    try {
+      const p = await api.get<Product>(`/api/products/barcode/${encodeURIComponent(code)}`);
+      setAction({ kind: 'receive', product: p });
+    } catch {
+      setQ(code);
+      setPage(0);
+    }
+  };
 
   const stock = useAsync(
     () => api.get<Page<Product>>('/api/products', { q: dq, lowStock: lowOnly, page, size: 25, sort: 'stock' }),
@@ -50,10 +63,12 @@ export default function InventoryPage() {
         <>
           <div className="toolbar">
             <input className="grow" placeholder={t('Search or scan a product')} value={q} onChange={(e) => (setQ(e.target.value), setPage(0))} />
+            <CameraButton label={t('Scan to receive')} onClick={() => setCameraOpen(true)} />
             <label className="check">
               <input type="checkbox" checked={lowOnly} onChange={(e) => (setLowOnly(e.target.checked), setPage(0))} /> {t('Low stock only')}
             </label>
           </div>
+          {cameraOpen && <CameraScanner title={t('Scan a product to receive stock')} onClose={() => setCameraOpen(false)} onDetected={cameraScan} />}
           <DataState {...stock} onRetry={stock.reload} isEmpty={(d) => d.content.length === 0} empty={t('No products match.')}>
             {(data) => (
               <>
