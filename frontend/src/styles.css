@@ -294,3 +294,14 @@ input[type='checkbox'], input[type='radio'] { min-height: auto; width: 18px; hei
   .print-area { position: absolute; left: 0; top: 0; border: none; max-width: 80mm; margin: 0; }
   .no-print { display: none !important; }
 }
+
+/* Park sale, statements, expenses, shifts */
+.btn-row { display: flex; gap: 0.5rem; }
+.btn-row .grow, .toolbar .grow { flex: 1; }
+.choice.parked { align-items: center; cursor: default; }
+.row-voided td { color: var(--muted); text-decoration: line-through; }
+.row-voided td .muted { text-decoration: none; }
+.pre-line { white-space: pre-line; }
+.close-shift { border-top: 1px solid var(--border); margin-top: 1rem; padding-top: 0.5rem; }
+.shift-summary .totals { margin-bottom: 0.75rem; }
+.shift-summary .grid-2 { align-items: start; }

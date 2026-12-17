@@ -64,6 +64,9 @@ export default function ReportsPage() {
               <Stat label="Net sales" value={fmt(s.netSales)} sub="Sales minus refunds" />
               <Stat label={`${business.taxLabel} collected`} value={fmt(s.taxTotal - s.refundTaxTotal)} sub={`Discounts given ${fmt(s.discountTotal)}`} />
               <Stat label="Estimated gross profit" value={fmt(s.profit.estimatedGrossProfit)} sub="Estimate" />
+              <Stat label="Expenses" value={fmt(s.expensesTotal)} sub={s.expensesByCategory.slice(0, 2).map((e) => `${e.category} ${fmt(e.amount)}`).join(' · ') || 'None recorded'} />
+              <Stat label="Estimated net profit" value={fmt(s.estimatedNetProfit)} sub="Gross profit minus expenses" />
+              <Stat label="Debt collected" value={fmt(s.creditCollected)} sub={`Customers owe ${fmt(s.outstandingCredit)} now`} />
             </div>
             <p className="muted small">
               {s.profit.note}

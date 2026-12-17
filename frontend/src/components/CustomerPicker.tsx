@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, errorMessage } from '../api/client';
 import type { Customer, Page } from '../api/types';
 import { useDebounced } from '../lib/useAsync';
+import { useAuth } from '../auth/AuthContext';
 import { ErrorBanner, Field, Modal } from './ui';
 
 export default function CustomerPicker({
@@ -88,6 +89,10 @@ export function NewCustomerModal({
     email: customer?.email ?? '',
     notes: customer?.notes ?? '',
   });
+  const { can } = useAuth();
+  const canGrantCredit = can('OWNER', 'MANAGER');
+  const [allowCredit, setAllowCredit] = useState(customer?.creditLimit !== undefined && customer?.creditLimit !== null);
+  const [creditLimit, setCreditLimit] = useState(customer?.creditLimit != null ? String(customer.creditLimit) : '');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
@@ -99,11 +104,12 @@ export function NewCustomerModal({
           e.preventDefault();
           setBusy(true);
           setError(null);
+          const body = { ...form, creditLimit: canGrantCredit && allowCredit ? creditLimit || '0' : null };
           try {
             onCreated(
               customer
-                ? await api.put<Customer>(`/api/customers/${customer.id}`, form)
-                : await api.post<Customer>('/api/customers', form),
+                ? await api.put<Customer>(`/api/customers/${customer.id}`, body)
+                : await api.post<Customer>('/api/customers', body),
             );
           } catch (err) {
             setError(errorMessage(err));
@@ -127,6 +133,19 @@ export function NewCustomerModal({
         <Field label="Notes (optional)">
           <input value={form.notes} onChange={set('notes')} maxLength={500} />
         </Field>
+        {canGrantCredit && (
+          <>
+            <label className="check">
+              <input type="checkbox" checked={allowCredit} onChange={(e) => setAllowCredit(e.target.checked)} /> Allow this customer
+              to buy on credit (pay later)
+            </label>
+            {allowCredit && (
+              <Field label="Credit limit" hint="The most this customer may owe at any time">
+                <input type="number" min="0" step="0.01" inputMode="decimal" value={creditLimit} onChange={(e) => setCreditLimit(e.target.value)} required />
+              </Field>
+            )}
+          </>
+        )}
         <div className="actions">
           <button type="button" className="btn" onClick={onClose}>
             Cancel

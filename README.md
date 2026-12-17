@@ -25,6 +25,11 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it fits together and th
 | Customers | Optional at checkout (walk-in by default); name, phone, email; purchase history |
 | Reports | Date-filtered totals and transaction count, payments by method, refunds, sales by product, daily totals, stock and low-stock list, estimated gross profit; CSV export |
 | Audit | Product changes, stock movements, sales, refunds, settings and user/role changes; history tables are append-only |
+| Credit sales (deni) | Sell on a customer's account within a credit limit an owner or manager sets; record repayments by cash, card or mobile money; refunds to the account; printable statement; list of who owes money with aging (0–30, 31–60, 61–90, 90+ days) |
+| Park a sale | Put a cart on hold with a name, serve the next customer, resume later (kept on the device); prices are refreshed on resume |
+| Expenses | Record expenses by category, method and payee; void with a reason instead of deleting; totals by category; reports show estimated net profit |
+| Purchasing | Suppliers; purchase orders received all at once or in parts, adding stock and optionally updating cost prices; reorder suggestions from the last 30 days of sales, low-stock levels and stock already on order |
+| Cash drawer | Open a shift with a float, record cash in and out, close by counting the drawer; expected cash and shortage or overage worked out; optional setting to require an open shift before selling |
 
 ### Roles
 
@@ -35,6 +40,9 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it fits together and th
 | Add customers | ✓ | ✓ | ✓ |
 | Products, stock, refunds, reports | ✓ | ✓ | |
 | Cost prices | ✓ | ✓ | hidden |
+| Take credit repayments, open and close own cash drawer shift | ✓ | ✓ | ✓ |
+| Allow credit and set limits, debtors list | ✓ | ✓ | |
+| Expenses, suppliers, purchase orders | ✓ | ✓ | |
 | Business settings, users, audit log | ✓ | | |
 
 Permissions are enforced by the API on every request (URL rules and method checks); the web app only hides what a
