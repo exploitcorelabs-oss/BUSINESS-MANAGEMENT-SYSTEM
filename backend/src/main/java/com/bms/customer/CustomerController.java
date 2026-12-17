@@ -4,6 +4,8 @@ import com.bms.audit.AuditService;
 import com.bms.common.ApiException;
 import com.bms.common.PageResponse;
 import com.bms.common.Pages;
+import com.bms.credit.CreditDtos;
+import com.bms.credit.CreditService;
 import com.bms.security.CurrentUser;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Sort;
@@ -20,10 +22,12 @@ import java.util.Map;
 public class CustomerController {
     private final CustomerRepository customers;
     private final AuditService audit;
+    private final CreditService credit;
 
-    public CustomerController(CustomerRepository customers, AuditService audit) {
+    public CustomerController(CustomerRepository customers, AuditService audit, CreditService credit) {
         this.customers = customers;
         this.audit = audit;
+        this.credit = credit;
     }
 
     @GetMapping
@@ -51,8 +55,13 @@ public class CustomerController {
         Customer c = new Customer();
         c.setBusinessId(CurrentUser.businessId());
         apply(c, req);
+        // Only an owner or manager may allow credit.
+        c.setCreditLimit(CurrentUser.get().isManagerOrOwner() ? req.creditLimit() : null);
         customers.save(c);
-        audit.record("CUSTOMER_CREATED", "CUSTOMER", c.getId(), Map.of("name", c.getName()));
+        Map<String, Object> d = new java.util.LinkedHashMap<>();
+        d.put("name", c.getName());
+        if (c.getCreditLimit() != null) d.put("creditLimit", c.getCreditLimit());
+        audit.record("CUSTOMER_CREATED", "CUSTOMER", c.getId(), d);
         return CustomerDtos.CustomerResponse.from(c);
     }
 
@@ -61,9 +70,37 @@ public class CustomerController {
     @Transactional
     public CustomerDtos.CustomerResponse update(@PathVariable Long id, @Valid @RequestBody CustomerDtos.CustomerRequest req) {
         Customer c = find(id);
+        java.math.BigDecimal oldLimit = c.getCreditLimit();
         apply(c, req);
-        audit.record("CUSTOMER_UPDATED", "CUSTOMER", c.getId(), Map.of("name", c.getName()));
+        c.setCreditLimit(req.creditLimit());
+        Map<String, Object> d = new java.util.LinkedHashMap<>();
+        d.put("name", c.getName());
+        if (!java.util.Objects.equals(oldLimit, req.creditLimit())) {
+            d.put("creditLimitBefore", oldLimit);
+            d.put("creditLimitAfter", req.creditLimit());
+        }
+        audit.record("CUSTOMER_UPDATED", "CUSTOMER", c.getId(), d);
         return CustomerDtos.CustomerResponse.from(c);
+    }
+
+    /** Customers who owe money, with how long it has been owed. */
+    @GetMapping("/debtors")
+    @PreAuthorize("hasAnyRole('OWNER','MANAGER')")
+    public CreditDtos.DebtorsReport debtors() {
+        return credit.debtors();
+    }
+
+    @GetMapping("/{id}/statement")
+    public CreditDtos.Statement statement(@PathVariable Long id) {
+        return credit.statement(id);
+    }
+
+    /** Any signed-in user may take a repayment, so cashiers can collect at the till. */
+    @PostMapping("/{id}/payments")
+    @ResponseStatus(HttpStatus.CREATED)
+    public CreditDtos.LedgerEntry receivePayment(@PathVariable Long id,
+                                                 @Valid @RequestBody CreditDtos.ReceivePaymentRequest req) {
+        return credit.receivePayment(id, req);
     }
 
     private Customer find(Long id) {

@@ -10,11 +10,12 @@ public final class BusinessDtos {
     public record BusinessResponse(Long id, String name, String currency, String timezone, boolean pricesIncludeTax,
                                    BigDecimal defaultTaxRate, String taxLabel, String taxNumber,
                                    boolean allowNegativeStock, boolean discountsEnabled, String receiptPrefix,
-                                   String address, String phone, String receiptFooter) {
+                                   String address, String phone, String receiptFooter, boolean requireOpenShift) {
         public static BusinessResponse from(Business b) {
             return new BusinessResponse(b.getId(), b.getName(), b.getCurrency(), b.getTimezone(), b.isPricesIncludeTax(),
                     b.getDefaultTaxRate(), b.getTaxLabel(), b.getTaxNumber(), b.isAllowNegativeStock(),
-                    b.isDiscountsEnabled(), b.getReceiptPrefix(), b.getAddress(), b.getPhone(), b.getReceiptFooter());
+                    b.isDiscountsEnabled(), b.getReceiptPrefix(), b.getAddress(), b.getPhone(), b.getReceiptFooter(),
+                    b.isRequireOpenShift());
         }
     }
 
@@ -31,5 +32,6 @@ public final class BusinessDtos {
             @NotBlank @Size(max = 10) @Pattern(regexp = "[A-Za-z0-9-]+", message = "use letters, digits and dashes only") String receiptPrefix,
             @Size(max = 300) String address,
             @Size(max = 50) String phone,
-            @Size(max = 300) String receiptFooter) {}
+            @Size(max = 300) String receiptFooter,
+            boolean requireOpenShift) {}
 }
