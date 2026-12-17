@@ -16,6 +16,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it fits together and th
 | --- | --- |
 | Sign-in and setup | Create a business and its owner account; email + password sign-in; owner manages users and roles |
 | Products | Add, edit, search, archive and restore; barcode unique per business; scanning a known barcode shows the existing product; products without barcodes |
+| Camera scanning | Scan with a phone, tablet or laptop camera at checkout (continuous), on the product form, in product search and to receive stock (needs HTTPS, see below) |
 | Checkout | Scanner-ready input that stays focused; repeat scans increase quantity; quantity edits, line discounts, removal; unknown-barcode quick add; F8 to pay |
 | Payments | Cash, card and mobile money; split payments; change calculated for cash; duplicate-submit protection |
 | Receipts | Sequential receipt numbers per business; printable receipt (80 mm friendly) |
@@ -117,6 +118,28 @@ The New sale screen works with any USB or Bluetooth scanner in keyboard (HID) mo
 code, which is the factory default for most scanners. The scan box keeps focus after each scan, after removing an
 item and after closing dialogs. Typing a product name and pressing Enter also works: one match is added, several
 show a picker. On the product form, scanning into the Barcode field moves to Name instead of submitting.
+
+### Camera scanning
+
+Where there is no hardware scanner, the **Camera** button reads barcodes with the device camera:
+
+- **New sale:** the camera stays open and adds each item it reads, with a beep. Holding an item in view adds it
+  once; move it away and back to add another. An unknown code, several matches or an error closes the camera so
+  the cashier can act (for example "Add as new product").
+- **Product form:** fills the Barcode field, warns if the code is already registered, and moves to Name.
+- **Products search:** searches for the scanned code. **Inventory:** "Scan to receive" opens Receive stock for the
+  scanned product.
+
+It reads EAN-13/8, UPC-A/E, Code 128/39/93, ITF, Codabar, QR and Data Matrix. It uses the browser's built-in
+barcode detector where there is one (Chrome on Android) and otherwise a ZXing WebAssembly reader bundled with
+the app (Safari, Firefox, desktop Chrome), loaded only when the camera is first opened. On phones it prefers
+the back camera; with several cameras a picker appears and the choice is remembered, and a light toggle appears
+where the device supports it.
+
+**Browsers only allow the camera on `https://` addresses or on `localhost`.** On a plain `http://` address such
+as `http://<server-ip>:3000` the camera button explains this and the typed or USB-scanner input keeps working.
+To use cameras on other devices, put the app behind HTTPS: a domain name with a reverse proxy that obtains a
+certificate (for example Caddy or nginx with Let's Encrypt) in front of port 3000.
 
 ## Tests
 

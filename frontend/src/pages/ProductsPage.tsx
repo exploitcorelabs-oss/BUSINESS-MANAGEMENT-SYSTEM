@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api, errorMessage } from '../api/client';
 import type { Page, Product } from '../api/types';
 import { useAuth, useBusiness } from '../auth/AuthContext';
+import CameraScanner, { CameraButton } from '../components/CameraScanner';
 import ProductForm from '../components/ProductForm';
 import { DataState, ErrorBanner, Modal, Pagination, StatusPill } from '../components/ui';
 import { money } from '../lib/format';
@@ -18,6 +19,7 @@ export default function ProductsPage() {
   const [page, setPage] = useState(0);
   const [editing, setEditing] = useState<Product | 'new' | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const dq = useDebounced(q);
 
   const list = useAsync(
@@ -55,6 +57,7 @@ export default function ProductsPage() {
             setPage(0);
           }}
         />
+        <CameraButton onClick={() => setCameraOpen(true)} />
         <select value={status} onChange={(e) => (setStatus(e.target.value), setPage(0))}>
           <option value="active">Active</option>
           <option value="archived">Archived</option>
@@ -64,6 +67,13 @@ export default function ProductsPage() {
           <input type="checkbox" checked={lowStock} onChange={(e) => (setLowStock(e.target.checked), setPage(0))} /> Low stock only
         </label>
       </div>
+      {cameraOpen && (
+        <CameraScanner
+          title="Find a product by barcode"
+          onClose={() => setCameraOpen(false)}
+          onDetected={(code) => (setQ(code), setPage(0))}
+        />
+      )}
       <ErrorBanner message={actionError} />
       <DataState {...list} onRetry={list.reload} isEmpty={(d) => d.content.length === 0} empty="No products match.">
         {(data) => (
