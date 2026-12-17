@@ -75,7 +75,7 @@ export function cartTotals(lines: CartLineInput[], pricesIncludeTax: boolean) {
 }
 
 export interface PaymentInput {
-  method: 'CASH' | 'CARD' | 'MOBILE_MONEY';
+  method: 'CASH' | 'CARD' | 'MOBILE_MONEY' | 'CREDIT';
   amountCents: number;
 }
 
@@ -87,7 +87,7 @@ export function paymentStatus(totalCents: number, payments: PaymentInput[]) {
   const change = Math.max(tendered - totalCents, 0);
   let error: string | null = null;
   if (payments.some((p) => !(p.amountCents > 0))) error = 'Enter an amount for every payment';
-  else if (nonCash > totalCents) error = 'Card and mobile money cannot be more than the amount due';
+  else if (nonCash > totalCents) error = 'Card, mobile money and credit cannot be more than the amount due';
   else if (change > 0 && nonCash === totalCents) error = 'Other payments already cover the total; remove the cash';
   const ok = error === null && tendered >= totalCents && (payments.length > 0 || totalCents === 0);
   return { tendered, remaining, change, error, ok };

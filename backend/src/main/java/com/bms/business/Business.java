@@ -31,4 +31,6 @@ public class Business extends BaseTimestamps {
     private String address;
     private String phone;
     private String receiptFooter;
+    /** When on, cashiers must open a cash drawer shift before they can sell. */
+    private boolean requireOpenShift;
 }

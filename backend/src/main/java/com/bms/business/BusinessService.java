@@ -67,6 +67,7 @@ public class BusinessService {
         b.setAddress(blankToNull(req.address()));
         b.setPhone(blankToNull(req.phone()));
         b.setReceiptFooter(blankToNull(req.receiptFooter()));
+        b.setRequireOpenShift(req.requireOpenShift());
         audit.record("BUSINESS_SETTINGS_UPDATED", "BUSINESS", b.getId(), Map.of("before", before, "after", snapshot(b)));
         return b;
     }
@@ -81,6 +82,7 @@ public class BusinessService {
         m.put("allowNegativeStock", b.isAllowNegativeStock());
         m.put("discountsEnabled", b.isDiscountsEnabled());
         m.put("receiptPrefix", b.getReceiptPrefix());
+        m.put("requireOpenShift", b.isRequireOpenShift());
         return m;
     }
 

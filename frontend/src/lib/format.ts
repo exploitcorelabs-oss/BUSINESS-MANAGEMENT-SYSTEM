@@ -34,7 +34,11 @@ export const paymentLabels: Record<PaymentMethod, string> = {
   CASH: 'Cash',
   CARD: 'Card',
   MOBILE_MONEY: 'Mobile money',
+  CREDIT: 'Credit (pay later)',
 };
+
+/** Methods that settle money now; CREDIT puts the amount on a customer's account. */
+export const immediateMethods: PaymentMethod[] = ['CASH', 'CARD', 'MOBILE_MONEY'];
 
 export const statusLabels: Record<SaleStatus, string> = {
   COMPLETED: 'Completed',

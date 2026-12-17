@@ -15,7 +15,7 @@ export default function SettingsPage() {
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => (setForm({ ...form, [k]: e.target.value }), setSaved(false));
-  const flag = (k: 'pricesIncludeTax' | 'allowNegativeStock' | 'discountsEnabled') => (e: { target: { checked: boolean } }) =>
+  const flag = (k: 'pricesIncludeTax' | 'allowNegativeStock' | 'discountsEnabled' | 'requireOpenShift') => (e: { target: { checked: boolean } }) =>
     (setForm({ ...form, [k]: e.target.checked }), setSaved(false));
   const fe = (f: string) => (error instanceof ApiError ? error.fieldError(f) : undefined);
 
@@ -82,6 +82,10 @@ export default function SettingsPage() {
         </label>
         <label className="check">
           <input type="checkbox" checked={form.allowNegativeStock} onChange={flag('allowNegativeStock')} /> {t('Allow selling more than the recorded stock (stock can go negative)')}
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={!!form.requireOpenShift} onChange={flag('requireOpenShift')} />{' '}
+          {t('Staff must open a cash drawer shift before they can sell')}
         </label>
         <h2>{t('Receipts')}</h2>
         <div className="grid-2">

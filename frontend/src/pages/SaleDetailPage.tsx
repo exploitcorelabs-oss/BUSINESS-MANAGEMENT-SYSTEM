@@ -275,9 +275,11 @@ function RefundModal({ sale, onClose, onDone }: { sale: SaleDetail; onClose: () 
           <Field label={t('Reason (required)')}>
             <input value={reason} onChange={(e) => setReason(e.target.value)} required maxLength={500} />
           </Field>
-          <Field label={t('Refund paid by')}>
+          <Field label={t('Refund paid by')} hint={method === 'CREDIT' ? t('Reduces what {name} owes', { name: sale.customerName ?? '' }) : undefined}>
             <select value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>
-              {(Object.keys(paymentLabels) as PaymentMethod[]).map((m) => (
+              {(Object.keys(paymentLabels) as PaymentMethod[])
+                .filter((m) => m !== 'CREDIT' || sale.customerId)
+                .map((m) => (
                 <option key={m} value={m}>
                   {t(paymentLabels[m])}
                 </option>

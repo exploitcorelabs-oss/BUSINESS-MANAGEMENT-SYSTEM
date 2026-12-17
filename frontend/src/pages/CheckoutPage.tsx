@@ -6,9 +6,9 @@ import CameraScanner, { CameraButton } from '../components/CameraScanner';
 import CustomerPicker from '../components/CustomerPicker';
 import ProductForm from '../components/ProductForm';
 import Receipt from '../components/Receipt';
-import { ErrorBanner, Modal } from '../components/ui';
 import { useT } from '../i18n/I18nProvider';
-import { money, paymentLabels, uuid } from '../lib/format';
+import { ErrorBanner, Field, Modal } from '../components/ui';
+import { formatDateTime, immediateMethods, money, paymentLabels, uuid } from '../lib/format';
 import { cartTotals, fromCents, lineTotals, paymentStatus, toCents } from '../lib/money';
 
 interface CartLine {
@@ -24,6 +24,27 @@ interface Notice {
 }
 
 const CART_KEY = 'bms.cart';
+const PARKED_KEY = 'bms.parkedSales';
+const MAX_PARKED = 20;
+
+/** A sale put on hold so the next customer can be served. Kept on this device until resumed. */
+interface ParkedSale {
+  id: string;
+  label: string;
+  lines: CartLine[];
+  customer: Customer | null;
+  requestId: string;
+  parkedAt: string;
+}
+
+function loadParked(): ParkedSale[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PARKED_KEY) ?? '[]');
+    return Array.isArray(saved) ? saved : [];
+  } catch {
+    return [];
+  }
+}
 
 function loadCart(): { lines: CartLine[]; requestId: string } {
   try {
@@ -52,9 +73,16 @@ export default function CheckoutPage() {
   const [quickAdd, setQuickAdd] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
   const [completed, setCompleted] = useState<SaleDetail | null>(null);
+  const [parked, setParked] = useState<ParkedSale[]>(loadParked);
+  const [showParked, setShowParked] = useState(false);
+  const [parking, setParking] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
   const scanRef = useRef<HTMLInputElement>(null);
-  const modalOpen = paying || !!completed || quickAdd !== null || choices !== null || cameraOpen;
+  const modalOpen = paying || !!completed || quickAdd !== null || choices !== null || showParked || parking || cameraOpen;
+
+  useEffect(() => {
+    localStorage.setItem(PARKED_KEY, JSON.stringify(parked));
+  }, [parked]);
 
   useEffect(() => {
     sessionStorage.setItem(CART_KEY, JSON.stringify({ lines, requestId }));
@@ -160,6 +188,40 @@ export default function CheckoutPage() {
     setRequestId(uuid());
     setCompleted(null);
     setNotice(null);
+  };
+
+  const parkEntry = (label: string): ParkedSale => ({
+    id: uuid(),
+    label: label.trim() || customer?.name || t('Sale {time}', { time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }),
+    lines,
+    customer,
+    requestId,
+    parkedAt: new Date().toISOString(),
+  });
+
+  const park = (label: string) => {
+    setParked([parkEntry(label), ...parked].slice(0, MAX_PARKED));
+    setParking(false);
+    newSale();
+    setNotice({ tone: 'info', text: t('Sale parked. Resume it from “Parked sales”.') });
+  };
+
+  const resume = async (p: ParkedSale) => {
+    // The sale on screen is parked in its place, so nothing is lost.
+    const rest = parked.filter((x) => x.id !== p.id);
+    setParked(lines.length > 0 ? [parkEntry(''), ...rest].slice(0, MAX_PARKED) : rest);
+    setShowParked(false);
+    setLines(p.lines);
+    setCustomer(p.customer);
+    setRequestId(p.requestId);
+    setNotice({ tone: 'info', text: t('Resumed {name}', { name: p.label }) });
+    // Prices may have changed while the sale was parked.
+    try {
+      const fresh = await Promise.all(p.lines.map((l) => api.get<Product>(`/api/products/${l.product.id}`)));
+      setLines((prev) => prev.map((l) => ({ ...l, product: fresh.find((f) => f.id === l.product.id) ?? l.product })));
+    } catch {
+      /* the server checks prices again when the sale is paid */
+    }
   };
 
   useEffect(() => {
@@ -312,6 +374,14 @@ export default function CheckoutPage() {
         <button className="btn btn-primary btn-xl btn-block" disabled={lines.length === 0 || invalidLine} onClick={() => setPaying(true)}>
           {t('Pay')} <span className="kbd">F8</span>
         </button>
+        <div className="btn-row">
+          <button className="btn grow" disabled={lines.length === 0} onClick={() => setParking(true)}>
+            {t('Park sale')}
+          </button>
+          <button className="btn grow" disabled={parked.length === 0} onClick={() => setShowParked(true)}>
+            {t('Parked ({n})', { n: parked.length })}
+          </button>
+        </div>
         <button className="btn btn-block" disabled={lines.length === 0} onClick={() => newSale()}>
           {t('Clear sale')}
         </button>
@@ -373,8 +443,51 @@ export default function CheckoutPage() {
         </Modal>
       )}
 
+      {parking && <ParkModal onClose={() => setParking(false)} onPark={park} suggested={customer?.name ?? ''} />}
+
+      {showParked && (
+        <Modal title={t('Parked sales')} onClose={() => setShowParked(false)}>
+          {parked.length === 0 ? (
+            <div className="state empty">{t('No parked sales.')}</div>
+          ) : (
+            <div className="choice-list">
+              {parked.map((p) => {
+                const pt = cartTotals(
+                  p.lines.map((l) => ({ unitPrice: l.product.sellingPrice, quantity: l.quantity, discount: Number(l.discount || 0), taxRate: l.product.taxRate })),
+                  business.pricesIncludeTax,
+                );
+                return (
+                  <div key={p.id} className="choice parked">
+                    <span>
+                      <strong>{p.label}</strong>
+                      <span className="muted small">
+                        {' '}
+                        · {t('{n} items', { n: p.lines.reduce((n, l) => n + l.quantity, 0) })} · {fmt(fromCents(pt.totalCents))} ·{' '}
+                        {t('parked {when}', { when: formatDateTime(p.parkedAt, business.timezone) })}
+                      </span>
+                    </span>
+                    <span className="row-actions">
+                      <button className="btn btn-small btn-primary" onClick={() => resume(p)}>
+                        {t('Resume')}
+                      </button>
+                      <button className="btn btn-small btn-ghost" onClick={() => setParked(parked.filter((x) => x.id !== p.id))}>
+                        {t('Discard')}
+                      </button>
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          <p className="muted small">
+            {t('Parked sales are kept on this device only.')} {lines.length > 0 && t('Resuming parks the sale on screen.')}
+          </p>
+        </Modal>
+      )}
+
       {paying && (
         <PaymentModal
+          customer={customer}
           totalCents={totals.totalCents}
           onClose={() => setPaying(false)}
           onSubmit={async (payments) => {
@@ -427,6 +540,32 @@ export default function CheckoutPage() {
   );
 }
 
+function ParkModal({ onClose, onPark, suggested }: { onClose: () => void; onPark: (label: string) => void; suggested: string }) {
+  const t = useT();
+  const [label, setLabel] = useState(suggested);
+  return (
+    <Modal title={t('Park this sale')} onClose={onClose}>
+      <form
+        className="form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onPark(label);
+        }}
+      >
+        <Field label={t('Name to find it by (optional)')} hint={t('For example the customer\'s name or “table 4”')}>
+          <input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={60} autoFocus />
+        </Field>
+        <div className="actions">
+          <button type="button" className="btn" onClick={onClose}>
+            {t('Cancel')}
+          </button>
+          <button className="btn btn-primary">{t('Park sale')}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 interface PaymentRow {
   method: PaymentMethod;
   amount: string;
@@ -434,10 +573,12 @@ interface PaymentRow {
 }
 
 function PaymentModal({
+  customer,
   totalCents,
   onClose,
   onSubmit,
 }: {
+  customer: Customer | null;
   totalCents: number;
   onClose: () => void;
   onSubmit: (payments: { method: PaymentMethod; amount: string; reference: string | null }[]) => Promise<void>;
@@ -452,6 +593,17 @@ function PaymentModal({
 
   const parsed = rows.map((r) => ({ method: r.method, amountCents: toCents(r.amount || '0') }));
   const status = paymentStatus(totalCents, parsed);
+  // Credit is offered only for a customer an owner or manager has given a credit limit.
+  const creditAvailableCents =
+    customer && customer.creditLimit !== undefined && customer.creditLimit !== null
+      ? Math.max(toCents(customer.creditLimit) - toCents(customer.balance ?? 0), 0)
+      : null;
+  const methods: PaymentMethod[] = creditAvailableCents !== null ? [...immediateMethods, 'CREDIT'] : immediateMethods;
+  const creditCents = parsed.filter((p) => p.method === 'CREDIT').reduce((n, p) => n + Math.max(p.amountCents, 0), 0);
+  const creditError =
+    creditCents > 0 && creditAvailableCents !== null && creditCents > creditAvailableCents
+      ? t('{name} can take at most {amount} more on credit', { name: customer?.name ?? '', amount: fmt(fromCents(creditAvailableCents)) })
+      : null;
 
   const setRow = (i: number, patch: Partial<PaymentRow>) => setRows((prev) => prev.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const addRow = (method: PaymentMethod) =>
@@ -481,7 +633,7 @@ function PaymentModal({
           {t('Amount due')} <strong>{fmt(fromCents(totalCents))}</strong>
         </div>
         <div className="quick-pay">
-          {(['CASH', 'CARD', 'MOBILE_MONEY'] as PaymentMethod[]).map((m) => (
+          {methods.map((m) => (
             <button type="button" key={m} className="btn" onClick={() => payAll(m)}>
               {t('All by {method}', { method: t(paymentLabels[m]).toLowerCase() })}
             </button>
@@ -490,7 +642,7 @@ function PaymentModal({
         {rows.map((r, i) => (
           <div className="pay-row" key={i}>
             <select value={r.method} onChange={(e) => setRow(i, { method: e.target.value as PaymentMethod })} aria-label={t('Method')}>
-              {(['CASH', 'CARD', 'MOBILE_MONEY'] as PaymentMethod[]).map((m) => (
+              {methods.map((m) => (
                 <option key={m} value={m}>
                   {t(paymentLabels[m])}
                 </option>
@@ -508,7 +660,7 @@ function PaymentModal({
               autoFocus={i === rows.length - 1}
               onFocus={(e) => e.target.select()}
             />
-            {r.method !== 'CASH' && (
+            {r.method !== 'CASH' && r.method !== 'CREDIT' && (
               <input value={r.reference} onChange={(e) => setRow(i, { reference: e.target.value })} placeholder={t('Reference (optional)')} maxLength={100} />
             )}
             {rows.length > 1 && (
@@ -520,7 +672,7 @@ function PaymentModal({
         ))}
         <div className="split-add">
           {t('Split payment:')}
-          {(['CASH', 'CARD', 'MOBILE_MONEY'] as PaymentMethod[]).map((m) => (
+          {methods.map((m) => (
             <button type="button" key={m} className="btn btn-small" onClick={() => addRow(m)}>
               + {t(paymentLabels[m])}
             </button>
@@ -534,9 +686,19 @@ function PaymentModal({
           <dt className="grand">{t('Change')}</dt>
           <dd className="grand">{fmt(fromCents(status.change))}</dd>
         </dl>
+        {creditAvailableCents !== null && (
+          <div className="muted small">
+            {t('{name} owes {owed} · credit available {available}', {
+              name: customer?.name ?? '',
+              owed: fmt(customer?.balance ?? 0),
+              available: fmt(fromCents(creditAvailableCents)),
+            })}
+          </div>
+        )}
         {status.error && <div className="alert alert-warn">{t(status.error)}</div>}
+        {creditError && <div className="alert alert-warn">{creditError}</div>}
         <ErrorBanner message={error} />
-        <button className="btn btn-primary btn-xl btn-block" disabled={!status.ok || busy}>
+        <button className="btn btn-primary btn-xl btn-block" disabled={!status.ok || !!creditError || busy}>
           {busy ? t('Completing…') : t('Complete sale')}
         </button>
       </form>

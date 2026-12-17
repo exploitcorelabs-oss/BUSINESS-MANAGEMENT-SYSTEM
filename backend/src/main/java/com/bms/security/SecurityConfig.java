@@ -43,7 +43,9 @@ public class SecurityConfig {
                         // controller method with @PreAuthorize.
                         .requestMatchers("/api/users/**", "/api/audit-logs/**").hasRole("OWNER")
                         .requestMatchers(HttpMethod.PUT, "/api/business").hasRole("OWNER")
-                        .requestMatchers("/api/reports/**", "/api/inventory/**").hasAnyRole("OWNER", "MANAGER")
+                        .requestMatchers("/api/reports/**", "/api/inventory/**", "/api/expenses/**",
+                                "/api/suppliers/**", "/api/purchase-orders/**", "/api/customers/debtors")
+                        .hasAnyRole("OWNER", "MANAGER")
                         .requestMatchers(HttpMethod.POST, "/api/products", "/api/products/**").hasAnyRole("OWNER", "MANAGER")
                         .requestMatchers(HttpMethod.PUT, "/api/products/**", "/api/customers/**").hasAnyRole("OWNER", "MANAGER")
                         .requestMatchers(HttpMethod.POST, "/api/sales/*/refunds").hasAnyRole("OWNER", "MANAGER")

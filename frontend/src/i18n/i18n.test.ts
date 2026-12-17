@@ -17,10 +17,11 @@ function englishTexts(): Map<string, string> {
     for (const m of text.matchAll(/\btr?\(\s*'((?:\\'|[^'])*)'/g)) found.set(m[1].replace(/\\'/g, "'"), file);
     for (const m of text.matchAll(/\btr?\(\s*"([^"]*)"/g)) found.set(m[1], file);
   }
-  const labelFiles = ['lib/format.ts', 'components/Layout.tsx', 'pages/UsersPage.tsx'];
+  const labelFiles = ['lib/format.ts', 'components/Layout.tsx', 'pages/UsersPage.tsx', 'pages/CustomersPage.tsx', 'pages/ExpensesPage.tsx', 'pages/PurchasingPage.tsx'];
   for (const { file, text } of sources.filter((s) => labelFiles.includes(s.file.replace(/\\/g, '/')))) {
-    for (const m of text.matchAll(/^\s+[A-Z_]+: '([^']*)',?$/gm)) found.set(m[1], file);
+    for (const m of text.matchAll(/^\s+[A-Z_]+: '([A-Z][^']*)',?$/gm)) found.set(m[1], file);
     for (const m of text.matchAll(/(?:label|text): '([^']*)'/g)) found.set(m[1], file);
+    for (const m of text.matchAll(/^\s+\['\w+', '([^']*)'\],$/gm)) found.set(m[1], file);
   }
   const money = sources.find((s) => s.file.endsWith('money.ts'))!.text;
   for (const m of money.matchAll(/error = '([^']*)'/g)) found.set(m[1], 'lib/money.ts');

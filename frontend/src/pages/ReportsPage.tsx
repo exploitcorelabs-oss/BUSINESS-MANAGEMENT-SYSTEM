@@ -70,6 +70,9 @@ export default function ReportsPage() {
                 sub={t('Discounts given {amount}', { amount: fmt(s.discountTotal) })}
               />
               <Stat label={t('Estimated gross profit')} value={fmt(s.profit.estimatedGrossProfit)} sub={t('Estimate')} />
+              <Stat label={t('Expenses')} value={fmt(s.expensesTotal)} sub={s.expensesByCategory.slice(0, 2).map((e) => `${e.category} ${fmt(e.amount)}`).join(' · ') || t('None recorded')} />
+              <Stat label={t('Estimated net profit')} value={fmt(s.estimatedNetProfit)} sub={t('Gross profit minus expenses')} />
+              <Stat label={t('Debt collected')} value={fmt(s.creditCollected)} sub={t('Customers owe {amount} now', { amount: fmt(s.outstandingCredit) })} />
             </div>
             <p className="muted small">
               {s.profit.note}

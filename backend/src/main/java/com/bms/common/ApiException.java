@@ -40,7 +40,7 @@ public class ApiException extends RuntimeException {
 
     public static ApiException notFound(String what) {
         // One key per kind of record (error.NOT_FOUND.Sale), since Swahili words agree with the noun's class.
-        return new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", what + " not found").withKey("error.NOT_FOUND." + what);
+        return new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", what + " not found").withKey("error.NOT_FOUND." + what.replace(' ', '_'));
     }
 
     public static ApiException badRequest(String code, String message) {

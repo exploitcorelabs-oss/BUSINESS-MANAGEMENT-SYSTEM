@@ -7,6 +7,7 @@ import com.bms.business.BusinessService;
 import com.bms.common.ApiException;
 import com.bms.common.DateRange;
 import com.bms.common.Money;
+import com.bms.credit.CreditService;
 import com.bms.customer.Customer;
 import com.bms.customer.CustomerRepository;
 import com.bms.inventory.InventoryService;
@@ -15,6 +16,7 @@ import com.bms.product.Product;
 import com.bms.product.ProductRepository;
 import com.bms.security.AuthUser;
 import com.bms.security.CurrentUser;
+import com.bms.shift.ShiftService;
 import com.bms.user.UserRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -40,10 +42,15 @@ public class SaleService {
     private final UserRepository users;
     private final InventoryService inventory;
     private final AuditService audit;
+    private final CreditService credit;
+    private final ShiftService shifts;
 
     public SaleService(SaleRepository sales, RefundRepository refunds, ProductRepository products,
                        CustomerRepository customers, BusinessRepository businessRepo, BusinessService businesses,
-                       UserRepository users, InventoryService inventory, AuditService audit) {
+                       UserRepository users, InventoryService inventory, AuditService audit, CreditService credit,
+                       ShiftService shifts) {
+        this.credit = credit;
+        this.shifts = shifts;
         this.sales = sales;
         this.refunds = refunds;
         this.products = products;
@@ -68,6 +75,9 @@ public class SaleService {
                 .orElseThrow(() -> ApiException.notFound("Business"));
         Optional<Sale> existing = sales.findByBusinessIdAndClientRequestId(me.businessId(), req.clientRequestId());
         if (existing.isPresent()) return existing.get();
+        if (business.isRequireOpenShift() && !shifts.hasOpenShift(me.userId())) {
+            throw ApiException.badRequest("SHIFT_REQUIRED", "Open a cash drawer shift before making sales");
+        }
 
         Customer customer = null;
         if (req.customerId() != null) {
@@ -153,6 +163,11 @@ public class SaleService {
         sale.setTaxTotal(taxTotal);
         sale.setTotal(total);
         applyPayments(sale, req.payments(), total);
+        BigDecimal onCredit = sale.getPayments().stream().filter(p -> p.getMethod() == PaymentMethod.CREDIT)
+                .map(SalePayment::getAmount).reduce(Money.zero(), BigDecimal::add);
+        if (onCredit.signum() > 0 && customer == null) {
+            throw ApiException.badRequest("CREDIT_NEEDS_CUSTOMER", "Choose the customer before selling on credit");
+        }
 
         sale.setReceiptNumber(business.getReceiptPrefix() + "-" + String.format("%06d", business.getNextReceiptNumber()));
         business.setNextReceiptNumber(business.getNextReceiptNumber() + 1);
@@ -161,6 +176,9 @@ public class SaleService {
         for (SaleItem item : sale.getItems()) {
             inventory.applyMovement(locked.get(item.getProductId()), -item.getQuantity(), MovementType.SALE, null,
                     sale.getId(), null);
+        }
+        if (onCredit.signum() > 0) {
+            credit.recordCreditSale(customer.getId(), sale.getId(), sale.getReceiptNumber(), onCredit);
         }
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("receiptNumber", sale.getReceiptNumber());
@@ -188,7 +206,7 @@ public class SaleService {
         }
         BigDecimal nonCash = tendered.subtract(cash);
         if (nonCash.compareTo(total) > 0) {
-            throw ApiException.badRequest("OVERPAYMENT", "Card and mobile money payments cannot be more than the amount due");
+            throw ApiException.badRequest("OVERPAYMENT", "Card, mobile money and credit payments cannot be more than the amount due");
         }
         BigDecimal change = tendered.subtract(total);
         if (change.signum() > 0 && nonCash.compareTo(total) == 0) {
@@ -231,6 +249,11 @@ public class SaleService {
         Business business = businessRepo.findByIdForUpdate(me.businessId())
                 .orElseThrow(() -> ApiException.notFound("Business"));
         Sale sale = sales.lockById(saleId, me.businessId()).orElseThrow(() -> ApiException.notFound("Sale"));
+        if (req.method() == PaymentMethod.CREDIT && sale.getCustomer() == null) {
+            throw ApiException.badRequest("CREDIT_NEEDS_CUSTOMER",
+                    "Only a sale made to a known customer can be refunded to the customer's account")
+                    .withKey("error.CREDIT_NEEDS_CUSTOMER_REFUND");
+        }
         Map<Long, SaleItem> itemsById = sale.getItems().stream()
                 .collect(Collectors.toMap(SaleItem::getId, Function.identity()));
 
@@ -295,6 +318,9 @@ public class SaleService {
         boolean all = sale.getItems().stream().allMatch(i -> i.getRefundedQuantity() == i.getQuantity());
         sale.setStatus(all ? SaleStatus.REFUNDED : SaleStatus.PARTIALLY_REFUNDED);
 
+        if (req.method() == PaymentMethod.CREDIT) {
+            credit.recordRefund(sale.getCustomer().getId(), sale.getId(), refund.getId(), refund.getRefundNumber(), total);
+        }
         for (RefundItem ri : refund.getItems()) {
             if (ri.isRestocked()) {
                 inventory.applyMovement(locked.get(ri.getProductId()), ri.getQuantity(), MovementType.REFUND,
