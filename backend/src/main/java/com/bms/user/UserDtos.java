@@ -9,11 +9,14 @@ import java.time.Instant;
 public final class UserDtos {
     private UserDtos() {}
 
+    /** Interface languages the app is translated into. */
+    public static final String LANGUAGES = "en|sw";
+
     public record UserResponse(Long id, String email, String fullName, Role role, boolean active,
-                               Instant lastLoginAt, Instant createdAt) {
+                               Instant lastLoginAt, Instant createdAt, String language) {
         public static UserResponse from(AppUser u) {
             return new UserResponse(u.getId(), u.getEmail(), u.getFullName(), u.getRole(), u.isActive(),
-                    u.getLastLoginAt(), u.getCreatedAt());
+                    u.getLastLoginAt(), u.getCreatedAt(), u.getLanguage());
         }
     }
 
@@ -23,7 +26,8 @@ public final class UserDtos {
             @NotBlank @Size(max = 64) String timezone,
             @NotBlank @Size(max = 150) String ownerName,
             @NotBlank @Email @Size(max = 254) String email,
-            @NotBlank @Size(min = 8, max = 72, message = "must be 8 to 72 characters") String password) {}
+            @NotBlank @Size(min = 8, max = 72, message = "must be 8 to 72 characters") String password,
+            @Pattern(regexp = LANGUAGES, message = "must be en or sw") String language) {}
 
     public record LoginRequest(@NotBlank @Email String email, @NotBlank String password) {}
 
@@ -45,6 +49,8 @@ public final class UserDtos {
 
     public record ResetPasswordRequest(
             @NotBlank @Size(min = 8, max = 72, message = "must be 8 to 72 characters") String password) {}
+
+    public record LanguageRequest(@NotBlank @Pattern(regexp = LANGUAGES, message = "must be en or sw") String language) {}
 
     public record ChangePasswordRequest(
             @NotBlank String currentPassword,

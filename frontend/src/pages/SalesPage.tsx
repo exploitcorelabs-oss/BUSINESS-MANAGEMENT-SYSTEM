@@ -4,12 +4,14 @@ import { api } from '../api/client';
 import type { Page, PaymentMethod, SaleStatus, SaleSummary } from '../api/types';
 import { useAuth, useBusiness } from '../auth/AuthContext';
 import { DataState, Pagination, StatusPill } from '../components/ui';
+import { useT } from '../i18n/I18nProvider';
 import { formatDateTime, money, paymentLabels, statusLabels } from '../lib/format';
 import { useAsync, useDebounced } from '../lib/useAsync';
 
 export default function SalesPage() {
   const business = useBusiness();
   const { can } = useAuth();
+  const t = useT();
   const fmt = money(business);
   const [receipt, setReceipt] = useState('');
   const [from, setFrom] = useState('');
@@ -47,20 +49,20 @@ export default function SalesPage() {
   return (
     <div>
       <div className="page-head">
-        <h1>Sales history</h1>
-        {!isManager && <span className="muted">Showing your sales</span>}
+        <h1>{t('Sales history')}</h1>
+        {!isManager && <span className="muted">{t('Showing your sales')}</span>}
       </div>
       <div className="toolbar wrap">
-        <input placeholder="Receipt number" value={receipt} onChange={(e) => reset(setReceipt)(e.target.value)} />
+        <input placeholder={t('Receipt number')} value={receipt} onChange={(e) => reset(setReceipt)(e.target.value)} />
         <label className="inline">
-          From <input type="date" value={from} onChange={(e) => reset(setFrom)(e.target.value)} />
+          {t('From')} <input type="date" value={from} onChange={(e) => reset(setFrom)(e.target.value)} />
         </label>
         <label className="inline">
-          To <input type="date" value={to} onChange={(e) => reset(setTo)(e.target.value)} />
+          {t('To')} <input type="date" value={to} onChange={(e) => reset(setTo)(e.target.value)} />
         </label>
         {isManager && (
           <select value={cashierId} onChange={(e) => reset(setCashierId)(e.target.value)}>
-            <option value="">All cashiers</option>
+            <option value="">{t('All cashiers')}</option>
             {cashierOptions.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
@@ -69,37 +71,37 @@ export default function SalesPage() {
           </select>
         )}
         <select value={method} onChange={(e) => reset(setMethod)(e.target.value as PaymentMethod | '')}>
-          <option value="">Any payment</option>
+          <option value="">{t('Any payment')}</option>
           {(Object.keys(paymentLabels) as PaymentMethod[]).map((m) => (
             <option key={m} value={m}>
-              {paymentLabels[m]}
+              {t(paymentLabels[m])}
             </option>
           ))}
         </select>
         <select value={status} onChange={(e) => reset(setStatus)(e.target.value as SaleStatus | '')}>
-          <option value="">Any status</option>
+          <option value="">{t('Any status')}</option>
           {(Object.keys(statusLabels) as SaleStatus[]).map((s) => (
             <option key={s} value={s}>
-              {statusLabels[s]}
+              {t(statusLabels[s])}
             </option>
           ))}
         </select>
       </div>
-      <DataState {...sales} onRetry={sales.reload} isEmpty={(d) => d.content.length === 0} empty="No sales match these filters.">
+      <DataState {...sales} onRetry={sales.reload} isEmpty={(d) => d.content.length === 0} empty={t('No sales match these filters.')}>
         {(data) => (
           <>
             <div className="table-wrap">
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Receipt</th>
-                    <th>Date</th>
-                    <th>Cashier</th>
-                    <th>Customer</th>
-                    <th>Payment</th>
-                    <th>Status</th>
-                    <th className="num">Total</th>
-                    <th className="num">Refunded</th>
+                    <th>{t('Receipt')}</th>
+                    <th>{t('Date')}</th>
+                    <th>{t('Cashier')}</th>
+                    <th>{t('Customer')}</th>
+                    <th>{t('Payment')}</th>
+                    <th>{t('Status')}</th>
+                    <th className="num">{t('Total')}</th>
+                    <th className="num">{t('Refunded')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -112,11 +114,11 @@ export default function SalesPage() {
                       </td>
                       <td>{formatDateTime(s.createdAt, business.timezone)}</td>
                       <td>{s.cashierName}</td>
-                      <td>{s.customerName ?? <span className="muted">Walk-in</span>}</td>
-                      <td>{s.paymentMethods.map((m) => paymentLabels[m]).join(', ')}</td>
+                      <td>{s.customerName ?? <span className="muted">{t('Walk-in')}</span>}</td>
+                      <td>{s.paymentMethods.map((m) => t(paymentLabels[m])).join(', ')}</td>
                       <td>
                         <StatusPill tone={s.status === 'COMPLETED' ? 'ok' : s.status === 'REFUNDED' ? 'bad' : 'warn'}>
-                          {statusLabels[s.status]}
+                          {t(statusLabels[s.status])}
                         </StatusPill>
                       </td>
                       <td className="num">{fmt(s.total)}</td>

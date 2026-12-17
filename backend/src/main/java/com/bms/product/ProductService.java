@@ -56,7 +56,7 @@ public class ProductService {
         if (code == null) throw ApiException.badRequest("BARCODE_REQUIRED", "Enter or scan a barcode");
         return products.findByBusinessIdAndBarcode(CurrentUser.businessId(), code)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "UNKNOWN_BARCODE",
-                        "No product has the barcode " + code));
+                        "No product has the barcode " + code).withArgs(code));
     }
 
     @Transactional(readOnly = true)
@@ -129,7 +129,8 @@ public class ProductService {
                 .ifPresent(existing -> {
                     throw new DetailedApiException(HttpStatus.CONFLICT, "BARCODE_EXISTS",
                             "Barcode " + barcode + " is already registered to \"" + existing.getName() + "\"",
-                            Map.of("product", ProductDtos.ProductResponse.from(existing, CurrentUser.get().isManagerOrOwner())));
+                            Map.of("product", ProductDtos.ProductResponse.from(existing, CurrentUser.get().isManagerOrOwner())))
+                            .withArgs(barcode, existing.getName());
                 });
     }
 

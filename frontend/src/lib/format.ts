@@ -1,4 +1,5 @@
 import type { Business, MovementType, PaymentMethod, SaleStatus } from '../api/types';
+import { dateLocale } from '../i18n/core';
 
 export function formatMoney(amount: number | undefined | null, currency: string): string {
   if (amount === undefined || amount === null || Number.isNaN(amount)) return '–';
@@ -12,7 +13,7 @@ export function formatMoney(amount: number | undefined | null, currency: string)
 export function formatDateTime(iso: string | undefined, timeZone: string): string {
   if (!iso) return '–';
   try {
-    return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(iso));
+    return new Intl.DateTimeFormat(dateLocale(), { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(iso));
   } catch {
     return new Date(iso).toLocaleString();
   }
@@ -28,6 +29,7 @@ export function firstOfMonthIn(timeZone: string): string {
   return todayIn(timeZone).slice(0, 8) + '01';
 }
 
+// Labels are English; show them through t(), which translates them.
 export const paymentLabels: Record<PaymentMethod, string> = {
   CASH: 'Cash',
   CARD: 'Card',

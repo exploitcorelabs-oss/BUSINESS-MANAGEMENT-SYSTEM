@@ -30,5 +30,8 @@ public class AppUser extends BaseTimestamps {
     private Role role;
 
     private boolean active;
+
+    /** Interface language, "en" or "sw"; null until the user picks one. */
+    private String language;
     private Instant lastLoginAt;
 }

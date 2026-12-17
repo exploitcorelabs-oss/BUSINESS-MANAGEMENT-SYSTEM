@@ -3,11 +3,13 @@ import { api, download, errorMessage } from '../api/client';
 import type { DailyTotal, ProductSales, ReportSummary, StockRow } from '../api/types';
 import { useBusiness } from '../auth/AuthContext';
 import { DataState, ErrorBanner, StatusPill } from '../components/ui';
+import { useT } from '../i18n/I18nProvider';
 import { firstOfMonthIn, money, paymentLabels, todayIn } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 
 export default function ReportsPage() {
   const business = useBusiness();
+  const t = useT();
   const fmt = money(business);
   const [from, setFrom] = useState(firstOfMonthIn(business.timezone));
   const [to, setTo] = useState(todayIn(business.timezone));
@@ -33,25 +35,25 @@ export default function ReportsPage() {
   return (
     <div>
       <div className="page-head">
-        <h1>Reports</h1>
+        <h1>{t('Reports')}</h1>
       </div>
       <div className="toolbar wrap">
         <label className="inline">
-          From <input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
+          {t('From')} <input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
         </label>
         <label className="inline">
-          To <input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} />
+          {t('To')} <input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} />
         </label>
         <button className="btn btn-small" onClick={() => setPreset('today')}>
-          Today
+          {t('Today')}
         </button>
         <button className="btn btn-small" onClick={() => setPreset('week')}>
-          Last 7 days
+          {t('Last 7 days')}
         </button>
         <button className="btn btn-small" onClick={() => setPreset('month')}>
-          This month
+          {t('This month')}
         </button>
-        <span className="muted small">Dates are in {business.timezone}</span>
+        <span className="muted small">{t('Dates are in {zone}', { zone: business.timezone })}</span>
       </div>
       <ErrorBanner message={exportError} />
 
@@ -59,37 +61,41 @@ export default function ReportsPage() {
         {(s) => (
           <>
             <div className="stat-grid">
-              <Stat label="Sales" value={fmt(s.salesTotal)} sub={`${s.salesCount} transactions`} />
-              <Stat label="Refunds" value={fmt(s.refundTotal)} sub={`${s.refundCount} refunds`} />
-              <Stat label="Net sales" value={fmt(s.netSales)} sub="Sales minus refunds" />
-              <Stat label={`${business.taxLabel} collected`} value={fmt(s.taxTotal - s.refundTaxTotal)} sub={`Discounts given ${fmt(s.discountTotal)}`} />
-              <Stat label="Estimated gross profit" value={fmt(s.profit.estimatedGrossProfit)} sub="Estimate" />
+              <Stat label={t('Sales')} value={fmt(s.salesTotal)} sub={t('{n} transactions', { n: s.salesCount })} />
+              <Stat label={t('Refunds')} value={fmt(s.refundTotal)} sub={t('{n} refunds', { n: s.refundCount })} />
+              <Stat label={t('Net sales')} value={fmt(s.netSales)} sub={t('Sales minus refunds')} />
+              <Stat
+                label={t('{tax} collected', { tax: t(business.taxLabel) })}
+                value={fmt(s.taxTotal - s.refundTaxTotal)}
+                sub={t('Discounts given {amount}', { amount: fmt(s.discountTotal) })}
+              />
+              <Stat label={t('Estimated gross profit')} value={fmt(s.profit.estimatedGrossProfit)} sub={t('Estimate')} />
             </div>
             <p className="muted small">
               {s.profit.note}
-              {s.profit.revenueWithoutCost > 0 && <> Revenue without a cost price in this period: {fmt(s.profit.revenueWithoutCost)}.</>}
+              {s.profit.revenueWithoutCost > 0 && <> {t('Revenue without a cost price in this period: {amount}.', { amount: fmt(s.profit.revenueWithoutCost) })}</>}
             </p>
             <div className="card">
               <div className="card-head">
-                <h2>Payments by method</h2>
+                <h2>{t('Payments by method')}</h2>
                 <button className="btn btn-small" onClick={() => exportCsv('summary')}>
-                  Export summary CSV
+                  {t('Export summary CSV')}
                 </button>
               </div>
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Method</th>
-                    <th className="num">Payments</th>
-                    <th className="num">Received</th>
-                    <th className="num">Refunded</th>
-                    <th className="num">Net</th>
+                    <th>{t('Method')}</th>
+                    <th className="num">{t('Payments')}</th>
+                    <th className="num">{t('Received')}</th>
+                    <th className="num">{t('Refunded')}</th>
+                    <th className="num">{t('Net')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {s.paymentsByMethod.map((p, i) => (
                     <tr key={p.method}>
-                      <td>{paymentLabels[p.method]}</td>
+                      <td>{t(paymentLabels[p.method])}</td>
                       <td className="num">{p.count}</td>
                       <td className="num">{fmt(p.amount)}</td>
                       <td className="num">{fmt(s.refundsByMethod[i].amount)}</td>
@@ -105,22 +111,22 @@ export default function ReportsPage() {
 
       <div className="card">
         <div className="card-head">
-          <h2>Daily totals</h2>
+          <h2>{t('Daily totals')}</h2>
           <button className="btn btn-small" onClick={() => exportCsv('daily')}>
-            Export CSV
+            {t('Export CSV')}
           </button>
         </div>
-        <DataState {...daily} onRetry={daily.reload} isEmpty={(d) => d.length === 0} empty="No sales in this period.">
+        <DataState {...daily} onRetry={daily.reload} isEmpty={(d) => d.length === 0} empty={t('No sales in this period.')}>
           {(rows) => {
             const max = Math.max(...rows.map((r) => r.salesTotal), 1);
             return (
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Date</th>
-                    <th className="num">Sales</th>
-                    <th className="num">Total</th>
-                    <th className="num">Refunds</th>
+                    <th>{t('Date')}</th>
+                    <th className="num">{t('Sales')}</th>
+                    <th className="num">{t('Total')}</th>
+                    <th className="num">{t('Refunds')}</th>
                     <th className="bar-col" />
                   </tr>
                 </thead>
@@ -145,24 +151,24 @@ export default function ReportsPage() {
 
       <div className="card">
         <div className="card-head">
-          <h2>Sales by product</h2>
+          <h2>{t('Sales by product')}</h2>
           <button className="btn btn-small" onClick={() => exportCsv('sales-by-product')}>
-            Export CSV
+            {t('Export CSV')}
           </button>
         </div>
-        <DataState {...products} onRetry={products.reload} isEmpty={(d) => d.length === 0} empty="No products sold in this period.">
+        <DataState {...products} onRetry={products.reload} isEmpty={(d) => d.length === 0} empty={t('No products sold in this period.')}>
           {(rows) => (
             <div className="table-wrap">
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Product</th>
-                    <th>Category</th>
-                    <th className="num">Qty sold</th>
-                    <th className="num">Qty returned</th>
-                    <th className="num">Sales</th>
-                    <th className="num">Refunded</th>
-                    <th className="num">Net</th>
+                    <th>{t('Product')}</th>
+                    <th>{t('Category')}</th>
+                    <th className="num">{t('Qty sold')}</th>
+                    <th className="num">{t('Qty returned')}</th>
+                    <th className="num">{t('Sales')}</th>
+                    <th className="num">{t('Refunded')}</th>
+                    <th className="num">{t('Net')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -186,25 +192,25 @@ export default function ReportsPage() {
 
       <div className="card">
         <div className="card-head">
-          <h2>Low-stock products</h2>
+          <h2>{t('Low-stock products')}</h2>
           <div className="actions">
             <button className="btn btn-small" onClick={() => exportCsv('stock', { lowOnly: true })}>
-              Export low stock CSV
+              {t('Export low stock CSV')}
             </button>
             <button className="btn btn-small" onClick={() => exportCsv('stock', { lowOnly: false })}>
-              Export full stock CSV
+              {t('Export full stock CSV')}
             </button>
           </div>
         </div>
-        <DataState {...stock} onRetry={stock.reload} isEmpty={(d) => d.length === 0} empty="No products are low on stock.">
+        <DataState {...stock} onRetry={stock.reload} isEmpty={(d) => d.length === 0} empty={t('No products are low on stock.')}>
           {(rows) => (
             <table className="table">
               <thead>
                 <tr>
-                  <th>Product</th>
-                  <th>Barcode</th>
-                  <th className="num">In stock</th>
-                  <th className="num">Alert at</th>
+                  <th>{t('Product')}</th>
+                  <th>{t('Barcode')}</th>
+                  <th className="num">{t('In stock')}</th>
+                  <th className="num">{t('Alert at')}</th>
                   <th />
                 </tr>
               </thead>
@@ -216,7 +222,7 @@ export default function ReportsPage() {
                     <td className="num strong">{r.stockQuantity}</td>
                     <td className="num">{r.lowStockThreshold}</td>
                     <td>
-                      <StatusPill tone={r.stockQuantity <= 0 ? 'bad' : 'warn'}>{r.stockQuantity <= 0 ? 'Out of stock' : 'Low'}</StatusPill>
+                      <StatusPill tone={r.stockQuantity <= 0 ? 'bad' : 'warn'}>{r.stockQuantity <= 0 ? t('Out of stock') : t('Low')}</StatusPill>
                     </td>
                   </tr>
                 ))}

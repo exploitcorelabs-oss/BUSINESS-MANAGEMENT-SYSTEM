@@ -5,11 +5,13 @@ import type { Customer, Page, SaleSummary } from '../api/types';
 import { useAuth, useBusiness } from '../auth/AuthContext';
 import { NewCustomerModal } from '../components/CustomerPicker';
 import { DataState, Modal, Pagination } from '../components/ui';
+import { useT } from '../i18n/I18nProvider';
 import { formatDateTime, money } from '../lib/format';
 import { useAsync, useDebounced } from '../lib/useAsync';
 
 export default function CustomersPage() {
   const { can } = useAuth();
+  const t = useT();
   const [q, setQ] = useState('');
   const [page, setPage] = useState(0);
   const [editing, setEditing] = useState<Customer | 'new' | null>(null);
@@ -20,25 +22,25 @@ export default function CustomersPage() {
   return (
     <div>
       <div className="page-head">
-        <h1>Customers</h1>
+        <h1>{t('Customers')}</h1>
         <button className="btn btn-primary" onClick={() => setEditing('new')}>
-          Add customer
+          {t('Add customer')}
         </button>
       </div>
       <div className="toolbar">
-        <input className="grow" placeholder="Search by name, phone or email" value={q} onChange={(e) => (setQ(e.target.value), setPage(0))} />
+        <input className="grow" placeholder={t('Search by name, phone or email')} value={q} onChange={(e) => (setQ(e.target.value), setPage(0))} />
       </div>
-      <DataState {...list} onRetry={list.reload} isEmpty={(d) => d.content.length === 0} empty="No customers yet. Sales can be made without one.">
+      <DataState {...list} onRetry={list.reload} isEmpty={(d) => d.content.length === 0} empty={t('No customers yet. Sales can be made without one.')}>
         {(data) => (
           <>
             <div className="table-wrap">
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Name</th>
-                    <th>Phone</th>
-                    <th>Email</th>
-                    <th>Notes</th>
+                    <th>{t('Name')}</th>
+                    <th>{t('Phone')}</th>
+                    <th>{t('Email')}</th>
+                    <th>{t('Notes')}</th>
                     <th />
                   </tr>
                 </thead>
@@ -51,11 +53,11 @@ export default function CustomersPage() {
                       <td>{c.notes ?? ''}</td>
                       <td className="row-actions">
                         <button className="btn btn-small" onClick={() => setHistory(c)}>
-                          Purchases
+                          {t('Purchases')}
                         </button>
                         {can('OWNER', 'MANAGER') && (
                           <button className="btn btn-small" onClick={() => setEditing(c)}>
-                            Edit
+                            {t('Edit')}
                           </button>
                         )}
                       </td>
@@ -85,21 +87,22 @@ export default function CustomersPage() {
 
 function PurchaseHistory({ customer, onClose }: { customer: Customer; onClose: () => void }) {
   const business = useBusiness();
+  const t = useT();
   const fmt = money(business);
   const [page, setPage] = useState(0);
   const sales = useAsync(() => api.get<Page<SaleSummary>>('/api/sales', { customerId: customer.id, page, size: 10 }), [customer.id, page]);
   return (
-    <Modal title={`Purchases by ${customer.name}`} onClose={onClose} wide>
-      <DataState {...sales} onRetry={sales.reload} isEmpty={(d) => d.content.length === 0} empty="No purchases you can see.">
+    <Modal title={t('Purchases by {name}', { name: customer.name })} onClose={onClose} wide>
+      <DataState {...sales} onRetry={sales.reload} isEmpty={(d) => d.content.length === 0} empty={t('No purchases you can see.')}>
         {(data) => (
           <>
             <table className="table">
               <thead>
                 <tr>
-                  <th>Receipt</th>
-                  <th>Date</th>
-                  <th className="num">Total</th>
-                  <th className="num">Refunded</th>
+                  <th>{t('Receipt')}</th>
+                  <th>{t('Date')}</th>
+                  <th className="num">{t('Total')}</th>
+                  <th className="num">{t('Refunded')}</th>
                 </tr>
               </thead>
               <tbody>

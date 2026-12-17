@@ -6,6 +6,7 @@ import CustomerPicker from '../components/CustomerPicker';
 import ProductForm from '../components/ProductForm';
 import Receipt from '../components/Receipt';
 import { ErrorBanner, Modal } from '../components/ui';
+import { useT } from '../i18n/I18nProvider';
 import { money, paymentLabels, uuid } from '../lib/format';
 import { cartTotals, fromCents, lineTotals, paymentStatus, toCents } from '../lib/money';
 
@@ -36,6 +37,7 @@ function loadCart(): { lines: CartLine[]; requestId: string } {
 export default function CheckoutPage() {
   const business = useBusiness();
   const { can } = useAuth();
+  const t = useT();
   const fmt = money(business);
   const initial = useMemo(loadCart, []);
   const [lines, setLines] = useState<CartLine[]>(initial.lines);
@@ -67,7 +69,7 @@ export default function CheckoutPage() {
   const addProduct = useCallback(
     (p: Product, qty = 1) => {
       if (!p.active) {
-        setNotice({ tone: 'error', text: `${p.name} is archived and cannot be sold.` });
+        setNotice({ tone: 'error', text: t('{name} is archived and cannot be sold.', { name: p.name }) });
         return;
       }
       setLines((prev) => {
@@ -81,9 +83,9 @@ export default function CheckoutPage() {
         }
         return [{ product: p, quantity: qty, discount: '' }, ...prev];
       });
-      setNotice({ tone: 'ok', text: `Added ${p.name}` });
+      setNotice({ tone: 'ok', text: t('Added {name}', { name: p.name }) });
     },
-    [],
+    [t],
   );
 
   const lookup = async (e?: FormEvent) => {
@@ -102,7 +104,7 @@ export default function CheckoutPage() {
           const res = await api.get<Page<Product>>('/api/products', { q: value, size: 10 });
           if (res.content.length === 1) addProduct(res.content[0]);
           else if (res.content.length > 1) setChoices(res.content);
-          else setNotice({ tone: 'error', text: `No product found for “${value}”.`, unknownBarcode: value });
+          else setNotice({ tone: 'error', text: t('No product found for “{code}”.', { code: value }), unknownBarcode: value });
         } catch (err2) {
           setNotice({ tone: 'error', text: errorMessage(err2) });
         }
@@ -159,7 +161,7 @@ export default function CheckoutPage() {
           <input
             ref={scanRef}
             className="scan-input"
-            placeholder="Scan a barcode or type a product name, then press Enter"
+            placeholder={t('Scan a barcode or type a product name, then press Enter')}
             value={code}
             onChange={(e) => setCode(e.target.value)}
             onBlur={(e) => {
@@ -168,10 +170,10 @@ export default function CheckoutPage() {
             }}
             autoComplete="off"
             autoFocus
-            aria-label="Barcode"
+            aria-label={t('Barcode')}
           />
           <button className="btn" disabled={lookupBusy}>
-            Add
+            {t('Add')}
           </button>
         </form>
         {notice && (
@@ -180,45 +182,45 @@ export default function CheckoutPage() {
             {notice.unknownBarcode &&
               (can('OWNER', 'MANAGER') ? (
                 <button className="btn btn-small" onClick={() => setQuickAdd(notice.unknownBarcode!)}>
-                  Add as new product
+                  {t('Add as new product')}
                 </button>
               ) : (
-                <span className="muted"> Ask a manager to add it.</span>
+                <span className="muted"> {t('Ask a manager to add it.')}</span>
               ))}
           </div>
         )}
         <div className="table-wrap cart">
           {lines.length === 0 ? (
-            <div className="state empty">Scan an item to start a sale.</div>
+            <div className="state empty">{t('Scan an item to start a sale.')}</div>
           ) : (
             <table className="table">
               <thead>
                 <tr>
-                  <th>Item</th>
-                  <th className="num">Price</th>
-                  <th className="center">Qty</th>
-                  {business.discountsEnabled && <th className="num">Discount</th>}
-                  <th className="num">{business.taxLabel}</th>
-                  <th className="num">Total</th>
+                  <th>{t('Item')}</th>
+                  <th className="num">{t('Price')}</th>
+                  <th className="center">{t('Qty')}</th>
+                  {business.discountsEnabled && <th className="num">{t('Discount')}</th>}
+                  <th className="num">{t(business.taxLabel)}</th>
+                  <th className="num">{t('Total')}</th>
                   <th />
                 </tr>
               </thead>
               <tbody>
                 {lines.map((l, idx) => {
-                  const t = lineTotals(calcLines[idx], business.pricesIncludeTax);
+                  const lt = lineTotals(calcLines[idx], business.pricesIncludeTax);
                   const short = !business.allowNegativeStock && l.quantity > l.product.stockQuantity;
                   return (
                     <tr key={l.product.id} className={short ? 'row-warn' : ''}>
                       <td>
                         {l.product.name}
                         <div className="muted small">
-                          {l.product.barcode ?? 'no barcode'} · {l.product.stockQuantity} in stock
-                          {short && <strong className="text-bad"> · not enough stock</strong>}
+                          {l.product.barcode ?? t('no barcode')} · {t('{n} in stock', { n: l.product.stockQuantity })}
+                          {short && <strong className="text-bad"> · {t('not enough stock')}</strong>}
                         </div>
                       </td>
                       <td className="num">{fmt(l.product.sellingPrice)}</td>
                       <td className="center qty-cell">
-                        <button className="btn btn-small" aria-label="Decrease" onClick={() => updateLine(l.product.id, { quantity: Math.max(1, l.quantity - 1) })}>
+                        <button className="btn btn-small" aria-label={t('Decrease')} onClick={() => updateLine(l.product.id, { quantity: Math.max(1, l.quantity - 1) })}>
                           −
                         </button>
                         <input
@@ -230,9 +232,9 @@ export default function CheckoutPage() {
                           value={Number.isNaN(l.quantity) ? '' : l.quantity}
                           onChange={(e) => updateLine(l.product.id, { quantity: Math.floor(Number(e.target.value)) })}
                           onKeyDown={(e) => e.key === 'Enter' && focusScan()}
-                          aria-label="Quantity"
+                          aria-label={t('Quantity')}
                         />
-                        <button className="btn btn-small" aria-label="Increase" onClick={() => updateLine(l.product.id, { quantity: l.quantity + 1 })}>
+                        <button className="btn btn-small" aria-label={t('Increase')} onClick={() => updateLine(l.product.id, { quantity: l.quantity + 1 })}>
                           +
                         </button>
                       </td>
@@ -248,15 +250,15 @@ export default function CheckoutPage() {
                             value={l.discount}
                             onChange={(e) => updateLine(l.product.id, { discount: e.target.value })}
                             onKeyDown={(e) => e.key === 'Enter' && focusScan()}
-                            aria-label="Discount"
+                            aria-label={t('Discount')}
                           />
                         </td>
                       )}
-                      <td className="num">{fmt(fromCents(t.taxCents))}</td>
-                      <td className="num strong">{fmt(fromCents(t.totalCents))}</td>
+                      <td className="num">{fmt(fromCents(lt.taxCents))}</td>
+                      <td className="num strong">{fmt(fromCents(lt.totalCents))}</td>
                       <td>
-                        <button className="btn btn-small btn-ghost" onClick={() => (removeLine(l.product.id), focusScan())} aria-label={`Remove ${l.product.name}`}>
-                          Remove
+                        <button className="btn btn-small btn-ghost" onClick={() => (removeLine(l.product.id), focusScan())} aria-label={t('Remove {name}', { name: l.product.name })}>
+                          {t('Remove')}
                         </button>
                       </td>
                     </tr>
@@ -270,33 +272,33 @@ export default function CheckoutPage() {
       <aside className="checkout-side card">
         <CustomerPicker value={customer} onChange={(c) => (setCustomer(c), focusScan())} />
         <dl className="totals">
-          <dt>Subtotal</dt>
+          <dt>{t('Subtotal')}</dt>
           <dd>{fmt(fromCents(totals.subtotalCents))}</dd>
           {totals.discountCents > 0 && (
             <>
-              <dt>Discounts</dt>
+              <dt>{t('Discounts')}</dt>
               <dd>−{fmt(fromCents(totals.discountCents))}</dd>
             </>
           )}
           <dt>
-            {business.taxLabel}
-            {business.pricesIncludeTax ? ' (included)' : ''}
+            {t(business.taxLabel)}
+            {business.pricesIncludeTax ? ` (${t('included')})` : ''}
           </dt>
           <dd>{fmt(fromCents(totals.taxCents))}</dd>
-          <dt className="grand">Total</dt>
+          <dt className="grand">{t('Total')}</dt>
           <dd className="grand">{fmt(fromCents(totals.totalCents))}</dd>
         </dl>
-        <div className="muted small">{lines.reduce((s, l) => s + (l.quantity || 0), 0)} items</div>
+        <div className="muted small">{t('{n} items', { n: lines.reduce((s, l) => s + (l.quantity || 0), 0) })}</div>
         <button className="btn btn-primary btn-xl btn-block" disabled={lines.length === 0 || invalidLine} onClick={() => setPaying(true)}>
-          Pay <span className="kbd">F8</span>
+          {t('Pay')} <span className="kbd">F8</span>
         </button>
         <button className="btn btn-block" disabled={lines.length === 0} onClick={() => newSale()}>
-          Clear sale
+          {t('Clear sale')}
         </button>
       </aside>
 
       {choices && (
-        <Modal title="Choose a product" onClose={() => setChoices(null)}>
+        <Modal title={t('Choose a product')} onClose={() => setChoices(null)}>
           <div className="choice-list">
             {choices.map((p) => (
               <button
@@ -309,7 +311,7 @@ export default function CheckoutPage() {
               >
                 <span>{p.name}</span>
                 <span className="muted">
-                  {fmt(p.sellingPrice)} · {p.stockQuantity} in stock
+                  {fmt(p.sellingPrice)} · {t('{n} in stock', { n: p.stockQuantity })}
                 </span>
               </button>
             ))}
@@ -318,7 +320,7 @@ export default function CheckoutPage() {
       )}
 
       {quickAdd !== null && (
-        <Modal title="Add new product" onClose={() => setQuickAdd(null)}>
+        <Modal title={t('Add new product')} onClose={() => setQuickAdd(null)}>
           <ProductForm
             presetBarcode={quickAdd}
             onCancel={() => setQuickAdd(null)}
@@ -367,18 +369,18 @@ export default function CheckoutPage() {
       )}
 
       {completed && (
-        <Modal title="Sale complete" onClose={newSale}>
+        <Modal title={t('Sale complete')} onClose={newSale}>
           <div className="sale-done">
             <div className="change-due">
-              Change due <strong>{fmt(completed.changeDue)}</strong>
+              {t('Change due')} <strong>{fmt(completed.changeDue)}</strong>
             </div>
             <Receipt sale={completed} />
             <div className="actions no-print">
               <button className="btn" onClick={() => window.print()}>
-                Print receipt
+                {t('Print receipt')}
               </button>
               <button className="btn btn-primary" onClick={newSale} autoFocus>
-                New sale
+                {t('New sale')}
               </button>
             </div>
           </div>
@@ -404,6 +406,7 @@ function PaymentModal({
   onSubmit: (payments: { method: PaymentMethod; amount: string; reference: string | null }[]) => Promise<void>;
 }) {
   const business = useBusiness();
+  const t = useT();
   const fmt = money(business);
   const [rows, setRows] = useState<PaymentRow[]>([{ method: 'CASH', amount: fromCents(totalCents).toFixed(2), reference: '' }]);
   const [busy, setBusy] = useState(false);
@@ -435,24 +438,24 @@ function PaymentModal({
   };
 
   return (
-    <Modal title="Take payment" onClose={() => !busy && onClose()}>
+    <Modal title={t('Take payment')} onClose={() => !busy && onClose()}>
       <form className="form" onSubmit={complete}>
         <div className="due">
-          Amount due <strong>{fmt(fromCents(totalCents))}</strong>
+          {t('Amount due')} <strong>{fmt(fromCents(totalCents))}</strong>
         </div>
         <div className="quick-pay">
           {(['CASH', 'CARD', 'MOBILE_MONEY'] as PaymentMethod[]).map((m) => (
             <button type="button" key={m} className="btn" onClick={() => payAll(m)}>
-              All by {paymentLabels[m].toLowerCase()}
+              {t('All by {method}', { method: t(paymentLabels[m]).toLowerCase() })}
             </button>
           ))}
         </div>
         {rows.map((r, i) => (
           <div className="pay-row" key={i}>
-            <select value={r.method} onChange={(e) => setRow(i, { method: e.target.value as PaymentMethod })} aria-label="Method">
+            <select value={r.method} onChange={(e) => setRow(i, { method: e.target.value as PaymentMethod })} aria-label={t('Method')}>
               {(['CASH', 'CARD', 'MOBILE_MONEY'] as PaymentMethod[]).map((m) => (
                 <option key={m} value={m}>
-                  {paymentLabels[m]}
+                  {t(paymentLabels[m])}
                 </option>
               ))}
             </select>
@@ -463,41 +466,41 @@ function PaymentModal({
               inputMode="decimal"
               value={r.amount}
               onChange={(e) => setRow(i, { amount: e.target.value })}
-              aria-label={r.method === 'CASH' ? 'Cash received' : 'Amount'}
-              placeholder={r.method === 'CASH' ? 'Cash received' : 'Amount'}
+              aria-label={r.method === 'CASH' ? t('Cash received') : t('Amount')}
+              placeholder={r.method === 'CASH' ? t('Cash received') : t('Amount')}
               autoFocus={i === rows.length - 1}
               onFocus={(e) => e.target.select()}
             />
             {r.method !== 'CASH' && (
-              <input value={r.reference} onChange={(e) => setRow(i, { reference: e.target.value })} placeholder="Reference (optional)" maxLength={100} />
+              <input value={r.reference} onChange={(e) => setRow(i, { reference: e.target.value })} placeholder={t('Reference (optional)')} maxLength={100} />
             )}
             {rows.length > 1 && (
               <button type="button" className="btn btn-small btn-ghost" onClick={() => setRows(rows.filter((_, j) => j !== i))}>
-                Remove
+                {t('Remove')}
               </button>
             )}
           </div>
         ))}
         <div className="split-add">
-          Split payment:
+          {t('Split payment:')}
           {(['CASH', 'CARD', 'MOBILE_MONEY'] as PaymentMethod[]).map((m) => (
             <button type="button" key={m} className="btn btn-small" onClick={() => addRow(m)}>
-              + {paymentLabels[m]}
+              + {t(paymentLabels[m])}
             </button>
           ))}
         </div>
         <dl className="totals">
-          <dt>Received</dt>
+          <dt>{t('Received')}</dt>
           <dd>{fmt(fromCents(status.tendered))}</dd>
-          <dt>Still due</dt>
+          <dt>{t('Still due')}</dt>
           <dd className={status.remaining > 0 ? 'text-bad' : ''}>{fmt(fromCents(status.remaining))}</dd>
-          <dt className="grand">Change</dt>
+          <dt className="grand">{t('Change')}</dt>
           <dd className="grand">{fmt(fromCents(status.change))}</dd>
         </dl>
-        {status.error && <div className="alert alert-warn">{status.error}</div>}
+        {status.error && <div className="alert alert-warn">{t(status.error)}</div>}
         <ErrorBanner message={error} />
         <button className="btn btn-primary btn-xl btn-block" disabled={!status.ok || busy}>
-          {busy ? 'Completing…' : 'Complete sale'}
+          {busy ? t('Completing…') : t('Complete sale')}
         </button>
       </form>
     </Modal>

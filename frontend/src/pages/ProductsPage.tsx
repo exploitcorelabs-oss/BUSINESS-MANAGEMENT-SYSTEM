@@ -4,6 +4,7 @@ import type { Page, Product } from '../api/types';
 import { useAuth, useBusiness } from '../auth/AuthContext';
 import ProductForm from '../components/ProductForm';
 import { DataState, ErrorBanner, Modal, Pagination, StatusPill } from '../components/ui';
+import { useT } from '../i18n/I18nProvider';
 import { money } from '../lib/format';
 import { useAsync, useDebounced } from '../lib/useAsync';
 
@@ -11,6 +12,7 @@ export default function ProductsPage() {
   const business = useBusiness();
   const { can } = useAuth();
   const manage = can('OWNER', 'MANAGER');
+  const t = useT();
   const fmt = money(business);
   const [q, setQ] = useState('');
   const [status, setStatus] = useState('active');
@@ -38,17 +40,17 @@ export default function ProductsPage() {
   return (
     <div>
       <div className="page-head">
-        <h1>Products</h1>
+        <h1>{t('Products')}</h1>
         {manage && (
           <button className="btn btn-primary" onClick={() => setEditing('new')}>
-            Add product
+            {t('Add product')}
           </button>
         )}
       </div>
       <div className="toolbar">
         <input
           className="grow"
-          placeholder="Search by name, category or scan a barcode"
+          placeholder={t('Search by name, category or scan a barcode')}
           value={q}
           onChange={(e) => {
             setQ(e.target.value);
@@ -56,29 +58,29 @@ export default function ProductsPage() {
           }}
         />
         <select value={status} onChange={(e) => (setStatus(e.target.value), setPage(0))}>
-          <option value="active">Active</option>
-          <option value="archived">Archived</option>
-          <option value="all">All</option>
+          <option value="active">{t('Active')}</option>
+          <option value="archived">{t('Archived')}</option>
+          <option value="all">{t('All')}</option>
         </select>
         <label className="check">
-          <input type="checkbox" checked={lowStock} onChange={(e) => (setLowStock(e.target.checked), setPage(0))} /> Low stock only
+          <input type="checkbox" checked={lowStock} onChange={(e) => (setLowStock(e.target.checked), setPage(0))} /> {t('Low stock only')}
         </label>
       </div>
       <ErrorBanner message={actionError} />
-      <DataState {...list} onRetry={list.reload} isEmpty={(d) => d.content.length === 0} empty="No products match.">
+      <DataState {...list} onRetry={list.reload} isEmpty={(d) => d.content.length === 0} empty={t('No products match.')}>
         {(data) => (
           <>
             <div className="table-wrap">
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Name</th>
-                    <th>Barcode</th>
-                    <th>Category</th>
-                    <th className="num">Price</th>
-                    {manage && <th className="num">Cost</th>}
-                    <th className="num">Stock</th>
-                    <th>Status</th>
+                    <th>{t('Name')}</th>
+                    <th>{t('Barcode')}</th>
+                    <th>{t('Category')}</th>
+                    <th className="num">{t('Price')}</th>
+                    {manage && <th className="num">{t('Cost')}</th>}
+                    <th className="num">{t('Stock')}</th>
+                    <th>{t('Status')}</th>
                     {manage && <th />}
                   </tr>
                 </thead>
@@ -86,21 +88,21 @@ export default function ProductsPage() {
                   {data.content.map((p) => (
                     <tr key={p.id}>
                       <td>{p.name}</td>
-                      <td className="mono">{p.barcode ?? <span className="muted">none</span>}</td>
+                      <td className="mono">{p.barcode ?? <span className="muted">{t('none')}</span>}</td>
                       <td>{p.category ?? ''}</td>
                       <td className="num">{fmt(p.sellingPrice)}</td>
                       {manage && <td className="num">{p.costPrice != null ? fmt(p.costPrice) : ''}</td>}
                       <td className="num">
-                        {p.stockQuantity} {p.lowStock && p.active && <StatusPill tone="warn">Low</StatusPill>}
+                        {p.stockQuantity} {p.lowStock && p.active && <StatusPill tone="warn">{t('Low')}</StatusPill>}
                       </td>
-                      <td>{p.active ? <StatusPill tone="ok">Active</StatusPill> : <StatusPill tone="muted">Archived</StatusPill>}</td>
+                      <td>{p.active ? <StatusPill tone="ok">{t('Active')}</StatusPill> : <StatusPill tone="muted">{t('Archived')}</StatusPill>}</td>
                       {manage && (
                         <td className="row-actions">
                           <button className="btn btn-small" onClick={() => setEditing(p)}>
-                            Edit
+                            {t('Edit')}
                           </button>
                           <button className="btn btn-small" onClick={() => toggleArchive(p)}>
-                            {p.active ? 'Archive' : 'Restore'}
+                            {p.active ? t('Archive') : t('Restore')}
                           </button>
                         </td>
                       )}
@@ -114,7 +116,7 @@ export default function ProductsPage() {
         )}
       </DataState>
       {editing && (
-        <Modal title={editing === 'new' ? 'Add product' : 'Edit product'} onClose={() => setEditing(null)}>
+        <Modal title={editing === 'new' ? t('Add product') : t('Edit product')} onClose={() => setEditing(null)}>
           <ProductForm
             key={editing === 'new' ? 'new' : editing.id}
             product={editing === 'new' ? null : editing}

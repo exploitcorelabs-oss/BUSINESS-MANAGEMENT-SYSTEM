@@ -294,3 +294,12 @@ input[type='checkbox'], input[type='radio'] { min-height: auto; width: 18px; hei
   .print-area { position: absolute; left: 0; top: 0; border: none; max-width: 80mm; margin: 0; }
   .no-print { display: none !important; }
 }
+
+/* Language switch (English / Kiswahili) */
+.lang-switch { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: var(--surface); }
+.lang-option { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 0.85rem; font-weight: 600; padding: 0.25rem 0.6rem; min-height: 32px; cursor: pointer; }
+.lang-option + .lang-option { border-left: 1px solid var(--border); }
+.lang-option:hover { color: var(--text); }
+.lang-option.active { background: var(--primary); color: #fff; }
+.lang-option:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.auth-lang { display: flex; justify-content: flex-end; }

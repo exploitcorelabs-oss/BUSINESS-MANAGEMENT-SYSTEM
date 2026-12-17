@@ -53,7 +53,8 @@ public class AuthService {
     @Transactional
     public UserDtos.LoginResponse register(UserDtos.RegisterRequest req) {
         if (!registrationEnabled) {
-            throw ApiException.forbidden("Creating new businesses is turned off on this server");
+            throw ApiException.forbidden("Creating new businesses is turned off on this server")
+                    .withKey("error.REGISTRATION_DISABLED");
         }
         BusinessService.validateCurrencyAndZone(req.currency(), req.timezone());
         String email = req.email().trim().toLowerCase();
@@ -79,6 +80,7 @@ public class AuthService {
         owner.setPasswordHash(encoder.encode(req.password()));
         owner.setRole(Role.OWNER);
         owner.setActive(true);
+        owner.setLanguage(req.language());
         owner.setLastLoginAt(Instant.now());
         users.save(owner);
 
@@ -121,6 +123,14 @@ public class AuthService {
         }
         user.setPasswordHash(encoder.encode(req.newPassword()));
         audit.record("PASSWORD_CHANGED", "USER", user.getId(), null);
+    }
+
+    /** Saves the signed-in user's interface language, so it follows them to other devices. */
+    @Transactional
+    public UserDtos.UserResponse setLanguage(UserDtos.LanguageRequest req) {
+        AppUser user = users.findById(CurrentUser.get().userId()).orElseThrow(() -> ApiException.notFound("User"));
+        user.setLanguage(req.language());
+        return UserDtos.UserResponse.from(user);
     }
 
     private UserDtos.LoginResponse tokenFor(AppUser user) {
