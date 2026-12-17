@@ -14,6 +14,11 @@ spring:
         jdbc.time_zone: UTC
   flyway:
     enabled: true
+  messages:
+    # messages.properties is English; messages_sw.properties holds the Swahili translations.
+    # The language comes from each request's Accept-Language header.
+    basename: messages
+    fallback-to-system-locale: false
   jackson:
     default-property-inclusion: non_null
     time-zone: UTC

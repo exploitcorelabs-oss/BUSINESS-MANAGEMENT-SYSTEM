@@ -3,9 +3,11 @@ import { api, ApiError, errorMessage } from '../api/client';
 import type { Role, User } from '../api/types';
 import { useAuth, useBusiness } from '../auth/AuthContext';
 import { DataState, ErrorBanner, Field, Modal, StatusPill } from '../components/ui';
+import { useT } from '../i18n/I18nProvider';
 import { formatDateTime } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 
+// Labels are English; shown through t().
 const roles: { value: Role; label: string; text: string }[] = [
   { value: 'CASHIER', label: 'Cashier', text: 'Makes sales and takes payments; sees only their own sales.' },
   { value: 'MANAGER', label: 'Manager', text: 'Also manages products, stock, refunds and reports.' },
@@ -15,6 +17,7 @@ const roles: { value: Role; label: string; text: string }[] = [
 export default function UsersPage() {
   const business = useBusiness();
   const { user: me } = useAuth();
+  const t = useT();
   const users = useAsync(() => api.get<User[]>('/api/users'), []);
   const [editing, setEditing] = useState<User | 'new' | null>(null);
   const [resetting, setResetting] = useState<User | null>(null);
@@ -22,9 +25,9 @@ export default function UsersPage() {
   return (
     <div>
       <div className="page-head">
-        <h1>Users</h1>
+        <h1>{t('Users')}</h1>
         <button className="btn btn-primary" onClick={() => setEditing('new')}>
-          Add user
+          {t('Add user')}
         </button>
       </div>
       <DataState {...users} onRetry={users.reload}>
@@ -33,11 +36,11 @@ export default function UsersPage() {
             <table className="table">
               <thead>
                 <tr>
-                  <th>Name</th>
-                  <th>Email</th>
-                  <th>Role</th>
-                  <th>Status</th>
-                  <th>Last sign-in</th>
+                  <th>{t('Name')}</th>
+                  <th>{t('Email')}</th>
+                  <th>{t('Role')}</th>
+                  <th>{t('Status')}</th>
+                  <th>{t('Last sign-in')}</th>
                   <th />
                 </tr>
               </thead>
@@ -45,18 +48,18 @@ export default function UsersPage() {
                 {list.map((u) => (
                   <tr key={u.id}>
                     <td>
-                      {u.fullName} {u.id === me?.id && <span className="muted">(you)</span>}
+                      {u.fullName} {u.id === me?.id && <span className="muted">({t('you')})</span>}
                     </td>
                     <td>{u.email}</td>
-                    <td>{roles.find((r) => r.value === u.role)?.label}</td>
-                    <td>{u.active ? <StatusPill tone="ok">Active</StatusPill> : <StatusPill tone="muted">Deactivated</StatusPill>}</td>
-                    <td>{u.lastLoginAt ? formatDateTime(u.lastLoginAt, business.timezone) : <span className="muted">never</span>}</td>
+                    <td>{t(roles.find((r) => r.value === u.role)?.label ?? u.role)}</td>
+                    <td>{u.active ? <StatusPill tone="ok">{t('Active')}</StatusPill> : <StatusPill tone="muted">{t('Deactivated')}</StatusPill>}</td>
+                    <td>{u.lastLoginAt ? formatDateTime(u.lastLoginAt, business.timezone) : <span className="muted">{t('never')}</span>}</td>
                     <td className="row-actions">
                       <button className="btn btn-small" onClick={() => setEditing(u)}>
-                        Edit
+                        {t('Edit')}
                       </button>
                       <button className="btn btn-small" onClick={() => setResetting(u)}>
-                        Set password
+                        {t('Set password')}
                       </button>
                     </td>
                   </tr>
@@ -82,6 +85,7 @@ export default function UsersPage() {
 }
 
 function UserModal({ user, onClose, onSaved }: { user: User | null; onClose: () => void; onSaved: () => void }) {
+  const t = useT();
   const [form, setForm] = useState({ fullName: user?.fullName ?? '', email: user?.email ?? '', role: user?.role ?? ('CASHIER' as Role), active: user?.active ?? true, password: '' });
   const [error, setError] = useState<ApiError | string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -103,43 +107,43 @@ function UserModal({ user, onClose, onSaved }: { user: User | null; onClose: () 
   };
 
   return (
-    <Modal title={user ? `Edit ${user.fullName}` : 'Add user'} onClose={onClose}>
+    <Modal title={user ? t('Edit {name}', { name: user.fullName }) : t('Add user')} onClose={onClose}>
       <form className="form" onSubmit={submit}>
         <ErrorBanner message={error instanceof ApiError ? error.message : error} />
-        <Field label="Full name" error={fe('fullName')}>
+        <Field label={t('Full name')} error={fe('fullName')}>
           <input value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} required maxLength={150} autoFocus />
         </Field>
         {!user && (
           <>
-            <Field label="Email (used to sign in)" error={fe('email')}>
+            <Field label={t('Email (used to sign in)')} error={fe('email')}>
               <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
             </Field>
-            <Field label="Temporary password" error={fe('password')} hint="At least 8 characters. Share it privately.">
+            <Field label={t('Temporary password')} error={fe('password')} hint={t('At least 8 characters. Share it privately.')}>
               <input type="password" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required minLength={8} maxLength={72} />
             </Field>
           </>
         )}
         <fieldset className="radio-cards">
-          <legend>Role</legend>
+          <legend>{t('Role')}</legend>
           {roles.map((r) => (
             <label key={r.value} className={form.role === r.value ? 'radio-card selected' : 'radio-card'}>
               <input type="radio" name="role" checked={form.role === r.value} onChange={() => setForm({ ...form, role: r.value })} />
-              <strong>{r.label}</strong>
-              <span className="muted small">{r.text}</span>
+              <strong>{t(r.label)}</strong>
+              <span className="muted small">{t(r.text)}</span>
             </label>
           ))}
         </fieldset>
         {user && (
           <label className="check">
-            <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} /> Account is active (can sign in)
+            <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} /> {t('Account is active (can sign in)')}
           </label>
         )}
         <div className="actions">
           <button type="button" className="btn" onClick={onClose}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button className="btn btn-primary" disabled={busy}>
-            {busy ? 'Saving…' : 'Save'}
+            {busy ? t('Saving…') : t('Save')}
           </button>
         </div>
       </form>
@@ -148,11 +152,12 @@ function UserModal({ user, onClose, onSaved }: { user: User | null; onClose: () 
 }
 
 function PasswordModal({ user, onClose }: { user: User; onClose: () => void }) {
+  const t = useT();
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   return (
-    <Modal title={`Set password for ${user.fullName}`} onClose={onClose}>
+    <Modal title={t('Set password for {name}', { name: user.fullName })} onClose={onClose}>
       <form
         className="form"
         onSubmit={async (e) => {
@@ -168,17 +173,17 @@ function PasswordModal({ user, onClose }: { user: User; onClose: () => void }) {
       >
         <ErrorBanner message={error} />
         {done ? (
-          <div className="alert alert-ok">Password changed.</div>
+          <div className="alert alert-ok">{t('Password changed.')}</div>
         ) : (
-          <Field label="New password" hint="At least 8 characters">
+          <Field label={t('New password')} hint={t('At least 8 characters')}>
             <input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} maxLength={72} autoFocus />
           </Field>
         )}
         <div className="actions">
           <button type="button" className="btn" onClick={onClose}>
-            Close
+            {t('Close')}
           </button>
-          {!done && <button className="btn btn-primary">Set password</button>}
+          {!done && <button className="btn btn-primary">{t('Set password')}</button>}
         </div>
       </form>
     </Modal>

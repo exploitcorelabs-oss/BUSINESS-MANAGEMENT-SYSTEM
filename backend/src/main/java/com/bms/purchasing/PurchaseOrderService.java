@@ -60,7 +60,8 @@ public class PurchaseOrderService {
         }
         Set<Long> ids = req.items().stream().map(PurchasingDtos.OrderLineRequest::productId).collect(Collectors.toSet());
         if (ids.size() != req.items().size()) {
-            throw ApiException.badRequest("DUPLICATE_LINE", "Each product can appear only once on an order");
+            throw ApiException.badRequest("DUPLICATE_LINE", "Each product can appear only once on an order")
+                    .withKey("error.DUPLICATE_LINE_ORDER");
         }
         Map<Long, Product> found = products.findAllById(ids).stream()
                 .filter(p -> p.getBusinessId().equals(me.businessId()))
@@ -68,8 +69,10 @@ public class PurchaseOrderService {
         BigDecimal total = Money.zero();
         for (PurchasingDtos.OrderLineRequest l : req.items()) {
             Product p = found.get(l.productId());
-            if (p == null) throw ApiException.badRequest("UNKNOWN_PRODUCT", "A product on the order was not found");
-            if (!p.isActive()) throw ApiException.badRequest("PRODUCT_ARCHIVED", "\"" + p.getName() + "\" is archived");
+            if (p == null) throw ApiException.badRequest("UNKNOWN_PRODUCT", "A product on the order was not found")
+                    .withKey("error.UNKNOWN_PRODUCT_ORDER");
+            if (!p.isActive()) throw ApiException.badRequest("PRODUCT_ARCHIVED", "\"" + p.getName() + "\" is archived")
+                    .withKey("error.PRODUCT_ARCHIVED_ORDER").withArgs(p.getName());
             total = total.add(Money.round(l.unitCost().multiply(BigDecimal.valueOf(l.quantity()))));
         }
         Long seq = jdbc.queryForObject("""
@@ -106,7 +109,8 @@ public class PurchaseOrderService {
         Map<String, Object> po = lockOrder(id);
         String status = (String) po.get("status");
         if (!status.equals("ORDERED") && !status.equals("PARTIALLY_RECEIVED")) {
-            throw ApiException.conflict("ORDER_CLOSED", "This order is " + status.toLowerCase().replace('_', ' '));
+            throw ApiException.conflict("ORDER_CLOSED", "This order is " + status.toLowerCase().replace('_', ' '))
+                    .withKey("error.ORDER_CLOSED." + status);
         }
         String number = (String) po.get("po_number");
         String supplierName = (String) supplier(((Number) po.get("supplier_id")).longValue()).get("name");
@@ -116,12 +120,15 @@ public class PurchaseOrderService {
         for (PurchasingDtos.ReceiveLineRequest r : req.items()) {
             if (r.quantity() == 0) continue;
             PurchasingDtos.OrderLine line = lines.get(r.itemId());
-            if (line == null) throw ApiException.badRequest("UNKNOWN_LINE", "An item is not part of this order");
-            if (qty.containsKey(r.itemId())) throw ApiException.badRequest("DUPLICATE_LINE", "Each line can appear only once");
+            if (line == null) throw ApiException.badRequest("UNKNOWN_LINE", "An item is not part of this order")
+                    .withKey("error.UNKNOWN_LINE_ORDER");
+            if (qty.containsKey(r.itemId())) throw ApiException.badRequest("DUPLICATE_LINE", "Each line can appear only once")
+                    .withKey("error.DUPLICATE_LINE_RECEIPT");
             int remaining = line.quantityOrdered() - line.quantityReceived();
             if (r.quantity() > remaining) {
                 throw ApiException.badRequest("RECEIVE_TOO_MANY", "Only " + remaining + " of \"" + line.productName()
-                        + "\" are still to be received");
+                        + "\" are still to be received")
+                        .withArgs(String.valueOf(remaining), line.productName());
             }
             qty.put(r.itemId(), r.quantity());
         }
@@ -165,7 +172,8 @@ public class PurchaseOrderService {
         Map<String, Object> po = lockOrder(id);
         String status = (String) po.get("status");
         if (!status.equals("ORDERED") && !status.equals("PARTIALLY_RECEIVED")) {
-            throw ApiException.conflict("ORDER_CLOSED", "This order is " + status.toLowerCase().replace('_', ' '));
+            throw ApiException.conflict("ORDER_CLOSED", "This order is " + status.toLowerCase().replace('_', ' '))
+                    .withKey("error.ORDER_CLOSED." + status);
         }
         String oldNote = (String) po.get("note");
         String note = (oldNote == null ? "" : oldNote + "\n") + "Cancelled: " + req.reason().trim();

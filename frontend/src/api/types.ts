@@ -1,3 +1,4 @@
+import type { Lang } from '../i18n/core';
 export type Role = 'OWNER' | 'MANAGER' | 'CASHIER';
 export type PaymentMethod = 'CASH' | 'CARD' | 'MOBILE_MONEY' | 'CREDIT';
 export type SaleStatus = 'COMPLETED' | 'PARTIALLY_REFUNDED' | 'REFUNDED';
@@ -39,6 +40,8 @@ export interface User {
   role: Role;
   active: boolean;
   lastLoginAt?: string;
+  /** Interface language the user picked; absent until they pick one. */
+  language?: Lang;
   createdAt: string;
 }
 

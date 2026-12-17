@@ -1,3 +1,4 @@
+import { getLang, tr } from '../i18n/core';
 import type { ApiErrorBody } from './types';
 
 const TOKEN_KEY = 'bms.token';
@@ -47,7 +48,8 @@ export function withQuery(path: string, query?: Query): string {
 }
 
 async function request<T>(method: string, path: string, body?: unknown, query?: Query): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json' };
+  // The server translates error messages into the language sent here.
+  const headers: Record<string, string> = { Accept: 'application/json', 'Accept-Language': getLang() };
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -59,7 +61,7 @@ async function request<T>(method: string, path: string, body?: unknown, query?: 
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
-    throw new ApiError(0, 'NETWORK', 'Cannot reach the server. Check the connection and try again.');
+    throw new ApiError(0, 'NETWORK', tr('Cannot reach the server. Check the connection and try again.'));
   }
   if (res.status === 204) return undefined as T;
   const text = await res.text();
@@ -77,7 +79,7 @@ async function request<T>(method: string, path: string, body?: unknown, query?: 
     throw new ApiError(
       res.status,
       err.code ?? 'HTTP_' + res.status,
-      err.message ?? `Request failed (${res.status})`,
+      err.message ?? tr('Request failed ({status})', { status: res.status }),
       data as ApiErrorBody,
     );
   }
@@ -93,10 +95,10 @@ export const api = {
 /** Downloads a CSV (or other file) from an authenticated endpoint. */
 export async function download(path: string, query: Query, fallbackName: string) {
   const token = getToken();
-  const res = await fetch(withQuery(path, query), {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
-  if (!res.ok) throw new ApiError(res.status, 'DOWNLOAD_FAILED', 'The export could not be downloaded');
+  const headers: Record<string, string> = { 'Accept-Language': getLang() };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(withQuery(path, query), { headers });
+  if (!res.ok) throw new ApiError(res.status, 'DOWNLOAD_FAILED', tr('The export could not be downloaded'));
   const blob = await res.blob();
   const disposition = res.headers.get('Content-Disposition') ?? '';
   const match = /filename="([^"]+)"/.exec(disposition);
@@ -113,5 +115,5 @@ export async function download(path: string, query: Query, fallbackName: string)
 export function errorMessage(e: unknown): string {
   if (e instanceof ApiError) return e.message;
   if (e instanceof Error) return e.message;
-  return 'Something went wrong';
+  return tr('Something went wrong');
 }

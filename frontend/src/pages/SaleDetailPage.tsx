@@ -5,6 +5,7 @@ import type { PaymentMethod, SaleDetail } from '../api/types';
 import { useAuth, useBusiness } from '../auth/AuthContext';
 import Receipt from '../components/Receipt';
 import { DataState, ErrorBanner, Field, Modal, StatusPill } from '../components/ui';
+import { useT } from '../i18n/I18nProvider';
 import { formatDateTime, money, paymentLabels, statusLabels } from '../lib/format';
 import { fromCents, toCents } from '../lib/money';
 import { useAsync } from '../lib/useAsync';
@@ -13,6 +14,8 @@ export default function SaleDetailPage() {
   const { id } = useParams();
   const business = useBusiness();
   const { can } = useAuth();
+  const t = useT();
+  const taxLabel = t(business.taxLabel);
   const fmt = money(business);
   const sale = useAsync(() => api.get<SaleDetail>(`/api/sales/${id}`), [id]);
   const [refunding, setRefunding] = useState(false);
@@ -25,73 +28,73 @@ export default function SaleDetailPage() {
           <div className="page-head no-print">
             <div>
               <Link to="/sales" className="muted">
-                ← Sales
+                ← {t('Sales')}
               </Link>
               <h1>
-                Receipt <span className="mono">{s.receiptNumber}</span>{' '}
-                <StatusPill tone={s.status === 'COMPLETED' ? 'ok' : s.status === 'REFUNDED' ? 'bad' : 'warn'}>{statusLabels[s.status]}</StatusPill>
+                {t('Receipt')} <span className="mono">{s.receiptNumber}</span>{' '}
+                <StatusPill tone={s.status === 'COMPLETED' ? 'ok' : s.status === 'REFUNDED' ? 'bad' : 'warn'}>{t(statusLabels[s.status])}</StatusPill>
               </h1>
             </div>
             <div className="actions">
               <button className="btn" onClick={() => setPrinting(true)}>
-                Print receipt
+                {t('Print receipt')}
               </button>
               {can('OWNER', 'MANAGER') && s.status !== 'REFUNDED' && (
                 <button className="btn btn-danger" onClick={() => setRefunding(true)}>
-                  Refund / return
+                  {t('Refund / return')}
                 </button>
               )}
             </div>
           </div>
           <div className="grid-2 no-print">
             <div className="card">
-              <h2>Details</h2>
+              <h2>{t('Details')}</h2>
               <dl className="kv">
-                <dt>Date</dt>
+                <dt>{t('Date')}</dt>
                 <dd>{formatDateTime(s.createdAt, business.timezone)}</dd>
-                <dt>Cashier</dt>
+                <dt>{t('Cashier')}</dt>
                 <dd>{s.cashierName}</dd>
-                <dt>Customer</dt>
-                <dd>{s.customerName ?? 'Walk-in'}</dd>
-                <dt>Subtotal</dt>
+                <dt>{t('Customer')}</dt>
+                <dd>{s.customerName ?? t('Walk-in')}</dd>
+                <dt>{t('Subtotal')}</dt>
                 <dd>{fmt(s.subtotal)}</dd>
-                <dt>Discounts</dt>
+                <dt>{t('Discounts')}</dt>
                 <dd>{fmt(s.discountTotal)}</dd>
-                <dt>{business.taxLabel}</dt>
+                <dt>{taxLabel}</dt>
                 <dd>
-                  {fmt(s.taxTotal)} {s.pricesIncludeTax && <span className="muted">(included in prices)</span>}
+                  {fmt(s.taxTotal)} {s.pricesIncludeTax && <span className="muted">({t('included in prices')})</span>}
                 </dd>
-                <dt>Total</dt>
+                <dt>{t('Total')}</dt>
                 <dd className="strong">{fmt(s.total)}</dd>
-                <dt>Tendered / change</dt>
+                <dt>{t('Tendered / change')}</dt>
                 <dd>
                   {fmt(s.amountTendered)} / {fmt(s.changeDue)}
                 </dd>
-                <dt>Refunded</dt>
+                <dt>{t('Refunded')}</dt>
                 <dd>{fmt(s.refundedTotal)}</dd>
                 {s.note && (
                   <>
-                    <dt>Note</dt>
+                    <dt>{t('Note')}</dt>
                     <dd>{s.note}</dd>
                   </>
                 )}
               </dl>
             </div>
             <div className="card">
-              <h2>Payments</h2>
+              <h2>{t('Payments')}</h2>
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Method</th>
-                    <th>Reference</th>
-                    <th className="num">Tendered</th>
-                    <th className="num">Applied</th>
+                    <th>{t('Method')}</th>
+                    <th>{t('Reference')}</th>
+                    <th className="num">{t('Tendered')}</th>
+                    <th className="num">{t('Applied')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {s.payments.map((p) => (
                     <tr key={p.id}>
-                      <td>{paymentLabels[p.method]}</td>
+                      <td>{t(paymentLabels[p.method])}</td>
                       <td>{p.reference ?? ''}</td>
                       <td className="num">{fmt(p.amountTendered)}</td>
                       <td className="num">{fmt(p.amount)}</td>
@@ -102,19 +105,19 @@ export default function SaleDetailPage() {
             </div>
           </div>
           <div className="card no-print">
-            <h2>Items</h2>
+            <h2>{t('Items')}</h2>
             <div className="table-wrap">
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Item</th>
-                    <th>Barcode</th>
-                    <th className="num">Unit price</th>
-                    <th className="num">Qty</th>
-                    <th className="num">Discount</th>
-                    <th className="num">{business.taxLabel}</th>
-                    <th className="num">Line total</th>
-                    <th className="num">Refunded qty</th>
+                    <th>{t('Item')}</th>
+                    <th>{t('Barcode')}</th>
+                    <th className="num">{t('Unit price')}</th>
+                    <th className="num">{t('Qty')}</th>
+                    <th className="num">{t('Discount')}</th>
+                    <th className="num">{taxLabel}</th>
+                    <th className="num">{t('Line total')}</th>
+                    <th className="num">{t('Refunded qty')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -138,18 +141,18 @@ export default function SaleDetailPage() {
           </div>
           {s.refunds.length > 0 && (
             <div className="card no-print">
-              <h2>Refunds</h2>
+              <h2>{t('Refunds')}</h2>
               {s.refunds.map((r) => (
                 <div key={r.id} className="refund-block">
                   <div>
-                    <strong className="mono">{r.refundNumber}</strong> · {formatDateTime(r.createdAt, business.timezone)} · by {r.userName} ·{' '}
-                    {paymentLabels[r.method]} · <strong>{fmt(r.total)}</strong>
+                    <strong className="mono">{r.refundNumber}</strong> · {formatDateTime(r.createdAt, business.timezone)} ·{' '}
+                    {t('by {name}', { name: r.userName })} · {t(paymentLabels[r.method])} · <strong>{fmt(r.total)}</strong>
                   </div>
-                  <div className="muted">Reason: {r.reason}</div>
+                  <div className="muted">{t('Reason: {reason}', { reason: r.reason })}</div>
                   <ul>
                     {r.items.map((i) => (
                       <li key={i.id}>
-                        {i.quantity} × {i.productName} · {fmt(i.amount)} · {i.restocked ? 'returned to stock' : 'not restocked'}
+                        {i.quantity} × {i.productName} · {fmt(i.amount)} · {i.restocked ? t('returned to stock') : t('not restocked')}
                       </li>
                     ))}
                   </ul>
@@ -168,11 +171,11 @@ export default function SaleDetailPage() {
             />
           )}
           {printing && (
-            <Modal title="Receipt" onClose={() => setPrinting(false)}>
+            <Modal title={t('Receipt')} onClose={() => setPrinting(false)}>
               <Receipt sale={s} />
               <div className="actions no-print">
                 <button className="btn btn-primary" onClick={() => window.print()} autoFocus>
-                  Print
+                  {t('Print')}
                 </button>
               </div>
             </Modal>
@@ -185,6 +188,7 @@ export default function SaleDetailPage() {
 
 function RefundModal({ sale, onClose, onDone }: { sale: SaleDetail; onClose: () => void; onDone: () => void }) {
   const business = useBusiness();
+  const t = useT();
   const fmt = money(business);
   const refundable = sale.items.filter((i) => i.quantity > i.refundedQuantity);
   const [qty, setQty] = useState<Record<number, number>>({});
@@ -223,17 +227,17 @@ function RefundModal({ sale, onClose, onDone }: { sale: SaleDetail; onClose: () 
   };
 
   return (
-    <Modal title={`Refund items from ${sale.receiptNumber}`} onClose={onClose} wide>
+    <Modal title={t('Refund items from {receipt}', { receipt: sale.receiptNumber })} onClose={onClose} wide>
       <form className="form" onSubmit={submit}>
         <ErrorBanner message={error} />
         <table className="table">
           <thead>
             <tr>
-              <th>Item</th>
-              <th className="num">Sold</th>
-              <th className="num">Already refunded</th>
-              <th className="num">Refund qty</th>
-              <th>Return to sellable stock?</th>
+              <th>{t('Item')}</th>
+              <th className="num">{t('Sold')}</th>
+              <th className="num">{t('Already refunded')}</th>
+              <th className="num">{t('Refund qty')}</th>
+              <th>{t('Return to sellable stock?')}</th>
             </tr>
           </thead>
           <tbody>
@@ -254,13 +258,13 @@ function RefundModal({ sale, onClose, onDone }: { sale: SaleDetail; onClose: () 
                     onChange={(e) =>
                       setQty({ ...qty, [i.id]: Math.max(0, Math.min(i.quantity - i.refundedQuantity, Math.floor(Number(e.target.value) || 0))) })
                     }
-                    aria-label={`Refund quantity for ${i.productName}`}
+                    aria-label={t('Refund quantity for {name}', { name: i.productName })}
                   />
                 </td>
                 <td>
                   <label className="check">
                     <input type="checkbox" checked={!!restock[i.id]} onChange={(e) => setRestock({ ...restock, [i.id]: e.target.checked })} />
-                    Yes, item is sellable
+                    {t('Yes, item is sellable')}
                   </label>
                 </td>
               </tr>
@@ -268,30 +272,30 @@ function RefundModal({ sale, onClose, onDone }: { sale: SaleDetail; onClose: () 
           </tbody>
         </table>
         <div className="grid-2">
-          <Field label="Reason (required)">
+          <Field label={t('Reason (required)')}>
             <input value={reason} onChange={(e) => setReason(e.target.value)} required maxLength={500} />
           </Field>
-          <Field label="Refund paid by" hint={method === 'CREDIT' ? `Reduces what ${sale.customerName} owes` : undefined}>
+          <Field label={t('Refund paid by')} hint={method === 'CREDIT' ? t('Reduces what {name} owes', { name: sale.customerName ?? '' }) : undefined}>
             <select value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>
               {(Object.keys(paymentLabels) as PaymentMethod[])
                 .filter((m) => m !== 'CREDIT' || sale.customerId)
                 .map((m) => (
                 <option key={m} value={m}>
-                  {paymentLabels[m]}
+                  {t(paymentLabels[m])}
                 </option>
               ))}
             </select>
           </Field>
         </div>
         <div className="due">
-          Refund amount <strong>{fmt(fromCents(estimateCents))}</strong>
+          {t('Refund amount')} <strong>{fmt(fromCents(estimateCents))}</strong>
         </div>
         <div className="actions">
           <button type="button" className="btn" onClick={onClose}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button className="btn btn-danger" disabled={busy || selected.length === 0 || !reason.trim()}>
-            {busy ? 'Recording…' : 'Record refund'}
+            {busy ? t('Recording…') : t('Record refund')}
           </button>
         </div>
       </form>

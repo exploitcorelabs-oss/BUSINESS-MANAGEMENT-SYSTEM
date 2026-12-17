@@ -6,6 +6,8 @@ import com.bms.common.DateRange;
 import com.bms.common.Money;
 import com.bms.sale.PaymentMethod;
 import com.bms.security.CurrentUser;
+import org.springframework.context.MessageSource;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -26,10 +28,16 @@ import java.util.*;
 public class ReportService {
     private final NamedParameterJdbcTemplate jdbc;
     private final BusinessService businesses;
+    private final MessageSource messages;
 
-    public ReportService(NamedParameterJdbcTemplate jdbc, BusinessService businesses) {
+    private static final String PROFIT_NOTE = "Estimate only. Uses the cost price recorded on each item at the time of sale, "
+            + "excludes tax, and leaves out items sold without a cost price. Refunded quantities are removed from the "
+            + "sales they belong to.";
+
+    public ReportService(NamedParameterJdbcTemplate jdbc, BusinessService businesses, MessageSource messages) {
         this.jdbc = jdbc;
         this.businesses = businesses;
+        this.messages = messages;
     }
 
     private record Ctx(Business business, MapSqlParameterSource params) {}
@@ -111,9 +119,7 @@ public class ReportService {
         BigDecimal salesTotal = dec(s.get("total"));
         BigDecimal refundTotal = dec(r.get("total"));
         BigDecimal withoutCost = dec(profit.get("without_cost"));
-        String note = "Estimate only. Uses the cost price recorded on each item at the time of sale, excludes tax, "
-                + "and leaves out items sold without a cost price. Refunded quantities are removed from the sales "
-                + "they belong to.";
+        String note = messages.getMessage("report.profitNote", null, PROFIT_NOTE, LocaleContextHolder.getLocale());
         return new ReportDtos.Summary(from, to, c.business().getCurrency(), ((Number) s.get("cnt")).longValue(),
                 dec(s.get("subtotal")), dec(s.get("discount")), dec(s.get("tax")), salesTotal,
                 ((Number) r.get("cnt")).longValue(), refundTotal, dec(r.get("tax")), salesTotal.subtract(refundTotal),

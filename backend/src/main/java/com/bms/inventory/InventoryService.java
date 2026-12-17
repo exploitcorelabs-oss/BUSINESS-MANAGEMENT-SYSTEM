@@ -48,7 +48,8 @@ public class InventoryService {
             Business b = businesses.get(me.businessId());
             if (!b.isAllowNegativeStock()) {
                 throw ApiException.conflict("INSUFFICIENT_STOCK", "Not enough stock for \"" + product.getName()
-                        + "\": " + product.getStockQuantity() + " available, " + (-change) + " requested");
+                        + "\": " + product.getStockQuantity() + " available, " + (-change) + " requested")
+                        .withArgs(product.getName(), String.valueOf(product.getStockQuantity()), String.valueOf(-change));
             }
         }
         product.setStockQuantity(after);

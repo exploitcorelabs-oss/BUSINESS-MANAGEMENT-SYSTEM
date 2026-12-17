@@ -2,6 +2,8 @@ import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import type { Role } from '../api/types';
 import { useState } from 'react';
+import { useT } from '../i18n/I18nProvider';
+import LanguageSwitch from './LanguageSwitch';
 
 const links: { to: string; label: string; roles: Role[] }[] = [
   { to: '/', label: 'Home', roles: ['OWNER', 'MANAGER', 'CASHIER'] },
@@ -23,22 +25,24 @@ const roleNames: Record<Role, string> = { OWNER: 'Owner', MANAGER: 'Manager', CA
 
 export default function Layout() {
   const { user, business, signOut } = useAuth();
+  const t = useT();
   const [open, setOpen] = useState(false);
   if (!user) return null;
   return (
     <div className="shell">
       <header className="topbar no-print">
-        <button className="btn btn-ghost menu-toggle" onClick={() => setOpen(!open)} aria-label="Menu">
+        <button className="btn btn-ghost menu-toggle" onClick={() => setOpen(!open)} aria-label={t('Menu')}>
           ☰
         </button>
         <div className="brand">{business?.name ?? 'BMS'}</div>
         <div className="topbar-user">
           <span className="muted">
-            {user.fullName} · {roleNames[user.role]}
+            {user.fullName} · {t(roleNames[user.role])}
           </span>
-          <NavLink to="/account" className="btn btn-small">My account</NavLink>
+          <LanguageSwitch />
+          <NavLink to="/account" className="btn btn-small">{t('My account')}</NavLink>
           <button className="btn btn-small" onClick={signOut}>
-            Sign out
+            {t('Sign out')}
           </button>
         </div>
       </header>
@@ -47,7 +51,7 @@ export default function Layout() {
           .filter((l) => l.roles.includes(user.role))
           .map((l) => (
             <NavLink key={l.to} to={l.to} end={l.to === '/'} className={({ isActive }) => (isActive ? 'active' : '')}>
-              {l.label}
+              {t(l.label)}
             </NavLink>
           ))}
       </nav>

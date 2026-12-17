@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { cameraErrorMessage, cameraUnavailableReason, createRepeatGuard, getDetector } from '../lib/barcodeScanner';
+import { useT } from '../i18n/I18nProvider';
 import { Modal } from './ui';
 
 const CAMERA_KEY = 'bms.cameraId';
@@ -38,7 +39,8 @@ function beep() {
   navigator.vibrate?.(60);
 }
 
-export default function CameraScanner({ title = 'Scan with camera', onDetected, onClose, continuous = false, status }: Props) {
+export default function CameraScanner({ title, onDetected, onClose, continuous = false, status }: Props) {
+  const t = useT();
   const videoRef = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState<string | null>(() => cameraUnavailableReason());
   const [starting, setStarting] = useState(true);
@@ -151,44 +153,44 @@ export default function CameraScanner({ title = 'Scan with camera', onDetected, 
   };
 
   return (
-    <Modal title={title} onClose={onClose}>
+    <Modal title={title ?? t('Scan with camera')} onClose={onClose}>
       {error ? (
         <div className="alert alert-error" role="alert">
           {error}
         </div>
       ) : (
         <div className="camera-view">
-          <video ref={videoRef} className="camera-video" muted playsInline aria-label="Camera preview" />
+          <video ref={videoRef} className="camera-video" muted playsInline aria-label={t('Camera preview')} />
           <div className="camera-frame" aria-hidden />
-          {starting && <div className="camera-overlay">Starting camera…</div>}
+          {starting && <div className="camera-overlay">{t('Starting camera…')}</div>}
         </div>
       )}
       {!error && (
         <p className="muted small camera-hint">
-          Hold the barcode inside the box, about 10–20 cm from the camera.
-          {continuous && ' Each item is added once; move it away and back to add another.'}
+          {t('Hold the barcode inside the box, about 10–20 cm from the camera.')}
+          {continuous && ` ${t('Each item is added once; move it away and back to add another.')}`}
         </p>
       )}
       {status && <div className="camera-status">{status}</div>}
-      {!status && lastCode && continuous && <div className="camera-status muted">Last scan: {lastCode}</div>}
+      {!status && lastCode && continuous && <div className="camera-status muted">{t('Last scan: {code}', { code: lastCode })}</div>}
       <div className="actions camera-actions">
         {cameras.length > 1 && (
-          <select value={cameraId} onChange={(e) => chooseCamera(e.target.value)} aria-label="Camera">
-            <option value="">Back camera (default)</option>
+          <select value={cameraId} onChange={(e) => chooseCamera(e.target.value)} aria-label={t('Camera')}>
+            <option value="">{t('Back camera (default)')}</option>
             {cameras.map((c, i) => (
               <option key={c.deviceId} value={c.deviceId}>
-                {c.label || `Camera ${i + 1}`}
+                {c.label || t('Camera {n}', { n: i + 1 })}
               </option>
             ))}
           </select>
         )}
         {torch.available && (
           <button type="button" className="btn" onClick={toggleTorch}>
-            {torch.on ? 'Light off' : 'Light on'}
+            {torch.on ? t('Light off') : t('Light on')}
           </button>
         )}
         <button type="button" className="btn btn-primary" onClick={onClose} autoFocus>
-          {continuous ? 'Done' : 'Cancel'}
+          {continuous ? t('Done') : t('Cancel')}
         </button>
       </div>
     </Modal>
@@ -196,7 +198,8 @@ export default function CameraScanner({ title = 'Scan with camera', onDetected, 
 }
 
 /** A small button that opens the camera scanner. */
-export function CameraButton({ onClick, label = 'Camera', className = 'btn' }: { onClick: () => void; label?: string; className?: string }) {
+export function CameraButton({ onClick, label, className = 'btn' }: { onClick: () => void; label?: string; className?: string }) {
+  const t = useT();
   return (
     <button
       type="button"
@@ -205,13 +208,13 @@ export function CameraButton({ onClick, label = 'Camera', className = 'btn' }: {
         e.preventDefault(); // may sit inside a <label>: do not move focus to its input
         onClick();
       }}
-      title="Scan a barcode with the camera"
+      title={t('Scan a barcode with the camera')}
     >
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
         <path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2" />
         <path d="M7 8v8M10 8v8M13 8v8M16 8v8" />
       </svg>
-      <span>{label}</span>
+      <span>{label ?? t('Camera')}</span>
     </button>
   );
 }

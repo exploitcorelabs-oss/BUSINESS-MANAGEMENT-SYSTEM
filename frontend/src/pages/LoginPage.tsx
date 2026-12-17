@@ -3,10 +3,13 @@ import { Link, Navigate } from 'react-router-dom';
 import { api, errorMessage } from '../api/client';
 import type { LoginResponse } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
+import LanguageSwitch from '../components/LanguageSwitch';
 import { ErrorBanner, Field } from '../components/ui';
+import { useT } from '../i18n/I18nProvider';
 
 export default function LoginPage() {
   const { user, signIn } = useAuth();
+  const t = useT();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -35,20 +38,23 @@ export default function LoginPage() {
   return (
     <div className="auth-page">
       <form className="card auth-card" onSubmit={submit}>
-        <h1>Sign in</h1>
+        <div className="auth-lang">
+          <LanguageSwitch />
+        </div>
+        <h1>{t('Sign in')}</h1>
         <ErrorBanner message={error} />
-        <Field label="Email">
+        <Field label={t('Email')}>
           <input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
         </Field>
-        <Field label="Password">
+        <Field label={t('Password')}>
           <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
         </Field>
         <button className="btn btn-primary btn-block" disabled={busy}>
-          {busy ? 'Signing in…' : 'Sign in'}
+          {busy ? t('Signing in…') : t('Sign in')}
         </button>
         {canRegister && (
           <p className="muted center">
-            New business? <Link to="/register">Create an account</Link>
+            {t('New business?')} <Link to="/register">{t('Create an account')}</Link>
           </p>
         )}
       </form>

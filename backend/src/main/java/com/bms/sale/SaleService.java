@@ -112,7 +112,7 @@ public class SaleService {
             Product p = locked.get(e.getKey());
             if (p == null) throw ApiException.badRequest("UNKNOWN_PRODUCT", "A product in the sale no longer exists");
             if (!p.isActive()) {
-                throw ApiException.badRequest("PRODUCT_ARCHIVED", "\"" + p.getName() + "\" is archived and cannot be sold");
+                throw ApiException.badRequest("PRODUCT_ARCHIVED", "\"" + p.getName() + "\" is archived and cannot be sold").withArgs(p.getName());
             }
             int quantity = e.getValue()[0];
             BigDecimal discount = Money.round(discounts.get(p.getId()));
@@ -121,7 +121,7 @@ public class SaleService {
             }
             BigDecimal gross = Money.round(p.getSellingPrice().multiply(BigDecimal.valueOf(quantity)));
             if (discount.compareTo(gross) > 0) {
-                throw ApiException.badRequest("DISCOUNT_TOO_LARGE", "The discount on \"" + p.getName() + "\" is more than its price");
+                throw ApiException.badRequest("DISCOUNT_TOO_LARGE", "The discount on \"" + p.getName() + "\" is more than its price").withArgs(p.getName());
             }
             BigDecimal net = gross.subtract(discount);
             BigDecimal tax;
@@ -155,7 +155,8 @@ public class SaleService {
         }
         if (req.expectedTotal() != null && Money.round(req.expectedTotal()).compareTo(total) != 0) {
             throw new ApiException(HttpStatus.CONFLICT, "PRICE_CHANGED",
-                    "Prices changed since the sale was started. The new total is " + total + ". Review the sale and try again.");
+                    "Prices changed since the sale was started. The new total is " + total + ". Review the sale and try again.")
+                    .withArgs(total.toPlainString());
         }
         sale.setSubtotal(subtotal);
         sale.setDiscountTotal(discountTotal);
@@ -200,7 +201,8 @@ public class SaleService {
         }
         if (tendered.compareTo(total) < 0) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "PAYMENT_SHORT",
-                    "Payments of " + tendered + " do not cover the total of " + total);
+                    "Payments of " + tendered + " do not cover the total of " + total)
+                    .withArgs(tendered.toPlainString(), total.toPlainString());
         }
         BigDecimal nonCash = tendered.subtract(cash);
         if (nonCash.compareTo(total) > 0) {
@@ -208,7 +210,8 @@ public class SaleService {
         }
         BigDecimal change = tendered.subtract(total);
         if (change.signum() > 0 && nonCash.compareTo(total) == 0) {
-            throw ApiException.badRequest("OVERPAYMENT", "The other payments already cover the total; remove the cash payment");
+            throw ApiException.badRequest("OVERPAYMENT", "The other payments already cover the total; remove the cash payment")
+                    .withKey("error.OVERPAYMENT_CASH");
         }
         // Take change out of the cash payments, last first.
         BigDecimal changeLeft = change;
@@ -248,7 +251,8 @@ public class SaleService {
         Sale sale = sales.lockById(saleId, me.businessId()).orElseThrow(() -> ApiException.notFound("Sale"));
         if (req.method() == PaymentMethod.CREDIT && sale.getCustomer() == null) {
             throw ApiException.badRequest("CREDIT_NEEDS_CUSTOMER",
-                    "Only a sale made to a known customer can be refunded to the customer's account");
+                    "Only a sale made to a known customer can be refunded to the customer's account")
+                    .withKey("error.CREDIT_NEEDS_CUSTOMER_REFUND");
         }
         Map<Long, SaleItem> itemsById = sale.getItems().stream()
                 .collect(Collectors.toMap(SaleItem::getId, Function.identity()));
@@ -282,7 +286,8 @@ public class SaleService {
             int remaining = item.getQuantity() - item.getRefundedQuantity();
             if (r.quantity() > remaining) {
                 throw ApiException.badRequest("REFUND_TOO_MANY", "Only " + remaining + " of \"" + item.getProductName()
-                        + "\" can still be refunded");
+                        + "\" can still be refunded")
+                        .withArgs(String.valueOf(remaining), item.getProductName());
             }
             // Pro-rata share of the line, computed cumulatively so repeated partial refunds never drift by a cent.
             BigDecimal amount = share(item.getLineTotal(), item.getRefundedQuantity() + r.quantity(), item.getQuantity())

@@ -5,11 +5,13 @@ import type { Movement, MovementType, Page, Product } from '../api/types';
 import { useBusiness } from '../auth/AuthContext';
 import CameraScanner, { CameraButton } from '../components/CameraScanner';
 import { DataState, ErrorBanner, Field, Modal, Pagination, StatusPill } from '../components/ui';
+import { useT } from '../i18n/I18nProvider';
 import { formatDateTime, movementLabels } from '../lib/format';
 import { useAsync, useDebounced } from '../lib/useAsync';
 
 export default function InventoryPage() {
   const business = useBusiness();
+  const t = useT();
   const [tab, setTab] = useState<'stock' | 'movements'>('stock');
   const [q, setQ] = useState('');
   const [lowOnly, setLowOnly] = useState(false);
@@ -47,37 +49,37 @@ export default function InventoryPage() {
   return (
     <div>
       <div className="page-head">
-        <h1>Inventory</h1>
+        <h1>{t('Inventory')}</h1>
         <div className="tabs">
           <button className={tab === 'stock' ? 'tab active' : 'tab'} onClick={() => setTab('stock')}>
-            Stock levels
+            {t('Stock levels')}
           </button>
           <button className={tab === 'movements' ? 'tab active' : 'tab'} onClick={() => setTab('movements')}>
-            Movement history
+            {t('Movement history')}
           </button>
         </div>
       </div>
       {tab === 'stock' && (
         <>
           <div className="toolbar">
-            <input className="grow" placeholder="Search or scan a product" value={q} onChange={(e) => (setQ(e.target.value), setPage(0))} />
-            <CameraButton label="Scan to receive" onClick={() => setCameraOpen(true)} />
+            <input className="grow" placeholder={t('Search or scan a product')} value={q} onChange={(e) => (setQ(e.target.value), setPage(0))} />
+            <CameraButton label={t('Scan to receive')} onClick={() => setCameraOpen(true)} />
             <label className="check">
-              <input type="checkbox" checked={lowOnly} onChange={(e) => (setLowOnly(e.target.checked), setPage(0))} /> Low stock only
+              <input type="checkbox" checked={lowOnly} onChange={(e) => (setLowOnly(e.target.checked), setPage(0))} /> {t('Low stock only')}
             </label>
           </div>
-          {cameraOpen && <CameraScanner title="Scan a product to receive stock" onClose={() => setCameraOpen(false)} onDetected={cameraScan} />}
-          <DataState {...stock} onRetry={stock.reload} isEmpty={(d) => d.content.length === 0} empty="No products match.">
+          {cameraOpen && <CameraScanner title={t('Scan a product to receive stock')} onClose={() => setCameraOpen(false)} onDetected={cameraScan} />}
+          <DataState {...stock} onRetry={stock.reload} isEmpty={(d) => d.content.length === 0} empty={t('No products match.')}>
             {(data) => (
               <>
                 <div className="table-wrap">
                   <table className="table">
                     <thead>
                       <tr>
-                        <th>Product</th>
-                        <th>Barcode</th>
-                        <th className="num">In stock</th>
-                        <th className="num">Alert at</th>
+                        <th>{t('Product')}</th>
+                        <th>{t('Barcode')}</th>
+                        <th className="num">{t('In stock')}</th>
+                        <th className="num">{t('Alert at')}</th>
                         <th />
                         <th />
                       </tr>
@@ -89,16 +91,16 @@ export default function InventoryPage() {
                           <td className="mono">{p.barcode ?? ''}</td>
                           <td className="num strong">{p.stockQuantity}</td>
                           <td className="num">{p.lowStockThreshold}</td>
-                          <td>{p.lowStock && <StatusPill tone={p.stockQuantity <= 0 ? 'bad' : 'warn'}>{p.stockQuantity <= 0 ? 'Out of stock' : 'Low stock'}</StatusPill>}</td>
+                          <td>{p.lowStock && <StatusPill tone={p.stockQuantity <= 0 ? 'bad' : 'warn'}>{p.stockQuantity <= 0 ? t('Out of stock') : t('Low stock')}</StatusPill>}</td>
                           <td className="row-actions">
                             <button className="btn btn-small" onClick={() => setAction({ kind: 'receive', product: p })}>
-                              Receive
+                              {t('Receive')}
                             </button>
                             <button className="btn btn-small" onClick={() => setAction({ kind: 'adjust', product: p })}>
-                              Adjust
+                              {t('Adjust')}
                             </button>
                             <button className="btn btn-small btn-ghost" onClick={() => (setMProduct(p), setMPage(0), setTab('movements'))}>
-                              History
+                              {t('History')}
                             </button>
                           </td>
                         </tr>
@@ -119,33 +121,33 @@ export default function InventoryPage() {
               <span className="customer-chip">
                 {mProduct.name}
                 <button className="btn btn-small" onClick={() => (setMProduct(null), setMPage(0))}>
-                  All products
+                  {t('All products')}
                 </button>
               </span>
             )}
             <select value={mType} onChange={(e) => (setMType(e.target.value as MovementType | ''), setMPage(0))}>
-              <option value="">All movement types</option>
-              {(Object.keys(movementLabels) as MovementType[]).map((t) => (
-                <option key={t} value={t}>
-                  {movementLabels[t]}
+              <option value="">{t('All movement types')}</option>
+              {(Object.keys(movementLabels) as MovementType[]).map((mt) => (
+                <option key={mt} value={mt}>
+                  {t(movementLabels[mt])}
                 </option>
               ))}
             </select>
           </div>
-          <DataState {...movements} onRetry={movements.reload} isEmpty={(d) => d.content.length === 0} empty="No stock movements yet.">
+          <DataState {...movements} onRetry={movements.reload} isEmpty={(d) => d.content.length === 0} empty={t('No stock movements yet.')}>
             {(data) => (
               <>
                 <div className="table-wrap">
                   <table className="table">
                     <thead>
                       <tr>
-                        <th>When</th>
-                        <th>Product</th>
-                        <th>Type</th>
-                        <th className="num">Change</th>
-                        <th className="num">After</th>
-                        <th>Reason / sale</th>
-                        <th>By</th>
+                        <th>{t('When')}</th>
+                        <th>{t('Product')}</th>
+                        <th>{t('Type')}</th>
+                        <th className="num">{t('Change')}</th>
+                        <th className="num">{t('After')}</th>
+                        <th>{t('Reason / sale')}</th>
+                        <th>{t('By')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -153,7 +155,7 @@ export default function InventoryPage() {
                         <tr key={m.id}>
                           <td>{formatDateTime(m.createdAt, business.timezone)}</td>
                           <td>{m.productName}</td>
-                          <td>{movementLabels[m.type]}</td>
+                          <td>{t(movementLabels[m.type])}</td>
                           <td className={'num strong ' + (m.quantityChange < 0 ? 'text-bad' : 'text-ok')}>
                             {m.quantityChange > 0 ? '+' : ''}
                             {m.quantityChange}
@@ -195,6 +197,7 @@ export default function InventoryPage() {
 }
 
 function StockModal({ kind, product, onClose, onDone }: { kind: 'receive' | 'adjust'; product: Product; onClose: () => void; onDone: () => void }) {
+  const t = useT();
   const [quantity, setQuantity] = useState('');
   const [direction, setDirection] = useState<'add' | 'remove'>('remove');
   const [reason, setReason] = useState('');
@@ -219,40 +222,40 @@ function StockModal({ kind, product, onClose, onDone }: { kind: 'receive' | 'adj
   };
 
   return (
-    <Modal title={`${kind === 'receive' ? 'Receive stock' : 'Adjust stock'}: ${product.name}`} onClose={onClose}>
+    <Modal title={`${kind === 'receive' ? t('Receive stock') : t('Adjust stock')}: ${product.name}`} onClose={onClose}>
       <form className="form" onSubmit={submit}>
         <ErrorBanner message={error} />
         <p>
-          Current stock: <strong>{product.stockQuantity}</strong>
+          {t('Current stock:')} <strong>{product.stockQuantity}</strong>
           {n > 0 && (
             <>
               {' '}
-              → after: <strong>{product.stockQuantity + change}</strong>
+              → {t('after:')} <strong>{product.stockQuantity + change}</strong>
             </>
           )}
         </p>
         {kind === 'adjust' && (
           <div className="segmented">
             <label>
-              <input type="radio" checked={direction === 'remove'} onChange={() => setDirection('remove')} /> Remove (damaged, lost, count correction)
+              <input type="radio" checked={direction === 'remove'} onChange={() => setDirection('remove')} /> {t('Remove (damaged, lost, count correction)')}
             </label>
             <label>
-              <input type="radio" checked={direction === 'add'} onChange={() => setDirection('add')} /> Add (found, count correction)
+              <input type="radio" checked={direction === 'add'} onChange={() => setDirection('add')} /> {t('Add (found, count correction)')}
             </label>
           </div>
         )}
-        <Field label="Quantity">
+        <Field label={t('Quantity')}>
           <input type="number" min={1} step={1} inputMode="numeric" value={quantity} onChange={(e) => setQuantity(e.target.value)} required autoFocus />
         </Field>
-        <Field label="Reason (required)" hint={kind === 'receive' ? 'e.g. supplier and invoice number' : 'e.g. damaged in storage'}>
+        <Field label={t('Reason (required)')} hint={kind === 'receive' ? t('e.g. supplier and invoice number') : t('e.g. damaged in storage')}>
           <input value={reason} onChange={(e) => setReason(e.target.value)} required maxLength={500} />
         </Field>
         <div className="actions">
           <button type="button" className="btn" onClick={onClose}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button className="btn btn-primary" disabled={busy || !(n > 0) || !reason.trim()}>
-            {busy ? 'Saving…' : 'Save'}
+            {busy ? t('Saving…') : t('Save')}
           </button>
         </div>
       </form>

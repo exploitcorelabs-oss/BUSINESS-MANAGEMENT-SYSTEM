@@ -40,12 +40,12 @@ public class BusinessService {
         try {
             Currency.getInstance(currency);
         } catch (IllegalArgumentException e) {
-            throw ApiException.badRequest("INVALID_CURRENCY", "Unknown currency code " + currency);
+            throw ApiException.badRequest("INVALID_CURRENCY", "Unknown currency code " + currency).withArgs(currency);
         }
         try {
             ZoneId.of(timezone);
         } catch (DateTimeException e) {
-            throw ApiException.badRequest("INVALID_TIMEZONE", "Unknown timezone " + timezone);
+            throw ApiException.badRequest("INVALID_TIMEZONE", "Unknown timezone " + timezone).withArgs(timezone);
         }
     }
 

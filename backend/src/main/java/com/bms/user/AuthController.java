@@ -36,6 +36,11 @@ public class AuthController {
         return auth.me();
     }
 
+    @PutMapping("/me/language")
+    public UserDtos.UserResponse setLanguage(@Valid @RequestBody UserDtos.LanguageRequest req) {
+        return auth.setLanguage(req);
+    }
+
     @PostMapping("/change-password")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void changePassword(@Valid @RequestBody UserDtos.ChangePasswordRequest req) {

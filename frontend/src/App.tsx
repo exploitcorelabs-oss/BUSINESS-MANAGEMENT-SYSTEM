@@ -3,6 +3,7 @@ import type { ReactElement } from 'react';
 import type { Role } from './api/types';
 import { useAuth } from './auth/AuthContext';
 import Layout from './components/Layout';
+import { useT } from './i18n/I18nProvider';
 import { Spinner } from './components/ui';
 import AccountPage from './pages/AccountPage';
 import AuditPage from './pages/AuditPage';
@@ -25,12 +26,14 @@ import UsersPage from './pages/UsersPage';
 /** Hides pages a role cannot use. The server enforces the same rules on every request. */
 function Allow({ roles, children }: { roles: Role[]; children: ReactElement }) {
   const { can } = useAuth();
-  return can(...roles) ? children : <div className="state empty">Your role does not have access to this page.</div>;
+  const t = useT();
+  return can(...roles) ? children : <div className="state empty">{t('Your role does not have access to this page.')}</div>;
 }
 
 export default function App() {
   const { user, loading } = useAuth();
-  if (loading) return <Spinner label="Loading your business…" />;
+  const t = useT();
+  if (loading) return <Spinner label={t('Loading your business…')} />;
   if (!user) {
     return (
       <Routes>

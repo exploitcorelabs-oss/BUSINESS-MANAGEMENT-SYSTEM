@@ -76,13 +76,15 @@ public class CreditService {
         Account acc = lock(customerId);
         if (acc.creditLimit() == null) {
             throw ApiException.badRequest("CREDIT_NOT_ALLOWED", acc.name()
-                    + " is not set up to buy on credit. An owner or manager can set a credit limit on the customer.");
+                    + " is not set up to buy on credit. An owner or manager can set a credit limit on the customer.")
+                    .withArgs(acc.name());
         }
         BigDecimal after = acc.balance().add(amount);
         if (after.compareTo(acc.creditLimit()) > 0) {
             BigDecimal available = acc.creditLimit().subtract(acc.balance()).max(Money.zero());
             throw ApiException.badRequest("CREDIT_LIMIT_EXCEEDED", acc.name() + " can take at most " + available
-                    + " more on credit (limit " + acc.creditLimit() + ", owes " + acc.balance() + ")");
+                    + " more on credit (limit " + acc.creditLimit() + ", owes " + acc.balance() + ")")
+                    .withArgs(acc.name(), available.toPlainString(), acc.creditLimit().toPlainString(), acc.balance().toPlainString());
         }
         post(acc, CreditDtos.LedgerType.CREDIT_SALE, amount, null, receiptNumber, null, saleId, null);
     }
@@ -103,10 +105,11 @@ public class CreditService {
         Account acc = lock(customerId);
         BigDecimal amount = Money.round(req.amount());
         if (acc.balance().signum() <= 0) {
-            throw ApiException.badRequest("NOTHING_OWED", acc.name() + " does not owe anything");
+            throw ApiException.badRequest("NOTHING_OWED", acc.name() + " does not owe anything").withArgs(acc.name());
         }
         if (amount.compareTo(acc.balance()) > 0) {
-            throw ApiException.badRequest("OVERPAYMENT", acc.name() + " owes only " + acc.balance());
+            throw ApiException.badRequest("OVERPAYMENT", acc.name() + " owes only " + acc.balance())
+                    .withKey("error.OVERPAYMENT_DEBT").withArgs(acc.name(), acc.balance().toPlainString());
         }
         String reference = blank(req.reference());
         String note = blank(req.note());

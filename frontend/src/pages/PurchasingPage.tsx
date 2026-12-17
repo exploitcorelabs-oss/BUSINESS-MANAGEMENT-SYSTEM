@@ -5,7 +5,9 @@ import { useBusiness } from '../auth/AuthContext';
 import { DataState, ErrorBanner, Field, Modal, Pagination, StatusPill } from '../components/ui';
 import { formatDateTime, money } from '../lib/format';
 import { useAsync, useDebounced } from '../lib/useAsync';
+import { useT } from '../i18n/I18nProvider';
 
+// Labels are English; shown through t().
 const statusLabels: Record<PurchaseOrderStatus, string> = {
   ORDERED: 'Ordered',
   PARTIALLY_RECEIVED: 'Partly received',
@@ -30,13 +32,14 @@ interface DraftLine {
 type Tab = 'orders' | 'reorder' | 'suppliers';
 
 export default function PurchasingPage() {
+  const t = useT();
   const [tab, setTab] = useState<Tab>('orders');
   const [draft, setDraft] = useState<DraftLine[] | null>(null);
   const [ordersKey, setOrdersKey] = useState(0);
   return (
     <div>
       <div className="page-head">
-        <h1>Purchasing</h1>
+        <h1>{t('Purchasing')}</h1>
         <div className="tabs">
           {(
             [
@@ -44,9 +47,9 @@ export default function PurchasingPage() {
               ['reorder', 'What to reorder'],
               ['suppliers', 'Suppliers'],
             ] as [Tab, string][]
-          ).map(([t, label]) => (
-            <button key={t} className={'tab' + (tab === t ? ' active' : '')} onClick={() => setTab(t)}>
-              {label}
+          ).map(([key, label]) => (
+            <button key={key} className={'tab' + (tab === key ? ' active' : '')} onClick={() => setTab(key)}>
+              {t(label)}
             </button>
           ))}
         </div>
@@ -70,6 +73,7 @@ export default function PurchasingPage() {
 }
 
 function Orders({ onNew }: { onNew: () => void }) {
+  const t = useT();
   const business = useBusiness();
   const fmt = money(business);
   const [status, setStatus] = useState<PurchaseOrderStatus | ''>('');
@@ -79,33 +83,33 @@ function Orders({ onNew }: { onNew: () => void }) {
   return (
     <>
       <div className="toolbar">
-        <select value={status} onChange={(e) => (setStatus(e.target.value as PurchaseOrderStatus | ''), setPage(0))} aria-label="Status">
-          <option value="">All orders</option>
+        <select value={status} onChange={(e) => (setStatus(e.target.value as PurchaseOrderStatus | ''), setPage(0))} aria-label={t('Status')}>
+          <option value="">{t('All orders')}</option>
           {(Object.keys(statusLabels) as PurchaseOrderStatus[]).map((s) => (
             <option key={s} value={s}>
-              {statusLabels[s]}
+              {t(statusLabels[s])}
             </option>
           ))}
         </select>
         <span className="grow" />
         <button className="btn btn-primary" onClick={onNew}>
-          New purchase order
+          {t('New purchase order')}
         </button>
       </div>
-      <DataState {...list} onRetry={list.reload} isEmpty={(d) => d.content.length === 0} empty="No purchase orders yet.">
+      <DataState {...list} onRetry={list.reload} isEmpty={(d) => d.content.length === 0} empty={t('No purchase orders yet.')}>
         {(data) => (
           <>
             <div className="table-wrap">
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Order</th>
-                    <th>Supplier</th>
-                    <th>Created</th>
-                    <th>Expected</th>
-                    <th>Status</th>
-                    <th className="num">Received</th>
-                    <th className="num">Total</th>
+                    <th>{t('Order')}</th>
+                    <th>{t('Supplier')}</th>
+                    <th>{t('Created')}</th>
+                    <th>{t('Expected')}</th>
+                    <th>{t('Status')}</th>
+                    <th className="num">{t('Received')}</th>
+                    <th className="num">{t('Total')}</th>
                     <th />
                   </tr>
                 </thead>
@@ -117,13 +121,13 @@ function Orders({ onNew }: { onNew: () => void }) {
                       <td>{formatDateTime(o.createdAt, business.timezone)}</td>
                       <td>{o.expectedDate ?? ''}</td>
                       <td>
-                        <StatusPill tone={statusTone[o.status]}>{statusLabels[o.status]}</StatusPill>
+                        <StatusPill tone={statusTone[o.status]}>{t(statusLabels[o.status])}</StatusPill>
                       </td>
                       <td className="num">{fmt(o.receivedCost)}</td>
                       <td className="num strong">{fmt(o.totalCost)}</td>
                       <td className="row-actions">
                         <button className="btn btn-small" onClick={() => setOpen(o.id)}>
-                          {o.status === 'ORDERED' || o.status === 'PARTIALLY_RECEIVED' ? 'Receive' : 'View'}
+                          {o.status === 'ORDERED' || o.status === 'PARTIALLY_RECEIVED' ? t('Receive') : t('View')}
                         </button>
                       </td>
                     </tr>
@@ -141,6 +145,7 @@ function Orders({ onNew }: { onNew: () => void }) {
 }
 
 function OrderModal({ id, onClose, onChanged }: { id: number; onClose: () => void; onChanged: () => void }) {
+  const t = useT();
   const business = useBusiness();
   const fmt = money(business);
   const order = useAsync(() => api.get<PurchaseOrder>(`/api/purchase-orders/${id}`), [id]);
@@ -166,7 +171,7 @@ function OrderModal({ id, onClose, onChanged }: { id: number; onClose: () => voi
   };
 
   return (
-    <Modal title={order.data ? `${order.data.poNumber} · ${order.data.supplierName}` : 'Purchase order'} onClose={onClose} wide>
+    <Modal title={order.data ? `${order.data.poNumber} · ${order.data.supplierName}` : t('Purchase order')} onClose={onClose} wide>
       <DataState {...order} onRetry={order.reload}>
         {(o) => {
           const openOrder = o.status === 'ORDERED' || o.status === 'PARTIALLY_RECEIVED';
@@ -178,23 +183,23 @@ function OrderModal({ id, onClose, onChanged }: { id: number; onClose: () => voi
           return (
             <div className="form">
               <p className="muted small">
-                <StatusPill tone={statusTone[o.status]}>{statusLabels[o.status]}</StatusPill> · created by {o.createdByName}{' '}
-                {formatDateTime(o.createdAt, business.timezone)}
-                {o.expectedDate && <> · expected {o.expectedDate}</>}
-                {o.supplierPhone && <> · supplier phone {o.supplierPhone}</>}
+                <StatusPill tone={statusTone[o.status]}>{t(statusLabels[o.status])}</StatusPill> ·{' '}
+                {t('created by {name} {when}', { name: o.createdByName, when: formatDateTime(o.createdAt, business.timezone) })}
+                {o.expectedDate && <> · {t('expected {date}', { date: o.expectedDate })}</>}
+                {o.supplierPhone && <> · {t('supplier phone {phone}', { phone: o.supplierPhone })}</>}
               </p>
               {o.note && <p className="pre-line">{o.note}</p>}
               <ErrorBanner message={error} />
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Product</th>
-                    <th className="num">In stock</th>
-                    <th className="num">Ordered</th>
-                    <th className="num">Received</th>
-                    <th className="num">Unit cost</th>
-                    <th className="num">Line total</th>
-                    {openOrder && <th className="num">Receive now</th>}
+                    <th>{t('Product')}</th>
+                    <th className="num">{t('In stock')}</th>
+                    <th className="num">{t('Ordered')}</th>
+                    <th className="num">{t('Received')}</th>
+                    <th className="num">{t('Unit cost')}</th>
+                    <th className="num">{t('Line total')}</th>
+                    {openOrder && <th className="num">{t('Receive now')}</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -222,10 +227,10 @@ function OrderModal({ id, onClose, onChanged }: { id: number; onClose: () => voi
                                 value={qty[i.id] ?? ''}
                                 placeholder="0"
                                 onChange={(e) => setQty({ ...qty, [i.id]: e.target.value })}
-                                aria-label={`Receive quantity for ${i.productName}`}
+                                aria-label={t('Receive quantity for {name}', { name: i.productName })}
                               />
                             ) : (
-                              <span className="muted">done</span>
+                              <span className="muted">{t('done')}</span>
                             )}
                           </td>
                         )}
@@ -235,20 +240,20 @@ function OrderModal({ id, onClose, onChanged }: { id: number; onClose: () => voi
                 </tbody>
               </table>
               <div className="due">
-                Order total <strong>{fmt(o.totalCost)}</strong> · received so far {fmt(o.receivedCost)}
+                {t('Order total')} <strong>{fmt(o.totalCost)}</strong> · {t('received so far {amount}', { amount: fmt(o.receivedCost) })}
               </div>
               {openOrder && cancelReason === null && (
                 <>
                   <label className="check">
-                    <input type="checkbox" checked={updateCost} onChange={(e) => setUpdateCost(e.target.checked)} /> Update each product's cost
-                    price to the cost on this order
+                    <input type="checkbox" checked={updateCost} onChange={(e) => setUpdateCost(e.target.checked)} />{' '}
+                    {t("Update each product's cost price to the cost on this order")}
                   </label>
                   <div className="actions">
                     <button type="button" className="btn btn-ghost" onClick={() => setCancelReason('')}>
-                      Cancel order
+                      {t('Cancel order')}
                     </button>
                     <button type="button" className="btn" onClick={receiveAll}>
-                      Fill in everything
+                      {t('Fill in everything')}
                     </button>
                     <button
                       type="button"
@@ -256,7 +261,7 @@ function OrderModal({ id, onClose, onChanged }: { id: number; onClose: () => voi
                       disabled={busy || lines.length === 0}
                       onClick={() => act(() => api.post(`/api/purchase-orders/${o.id}/receive`, { items: lines, updateCostPrices: updateCost }))}
                     >
-                      {busy ? 'Saving…' : 'Receive into stock'}
+                      {busy ? t('Saving…') : t('Receive into stock')}
                     </button>
                   </div>
                 </>
@@ -268,15 +273,15 @@ function OrderModal({ id, onClose, onChanged }: { id: number; onClose: () => voi
                     act(() => api.post(`/api/purchase-orders/${o.id}/cancel`, { reason: cancelReason }));
                   }}
                 >
-                  <Field label="Why cancel? Items already received stay in stock.">
+                  <Field label={t('Why cancel? Items already received stay in stock.')}>
                     <input value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} required maxLength={500} autoFocus />
                   </Field>
                   <div className="actions">
                     <button type="button" className="btn" onClick={() => setCancelReason(null)}>
-                      Keep order
+                      {t('Keep order')}
                     </button>
                     <button className="btn btn-danger" disabled={busy || !cancelReason.trim()}>
-                      Cancel order
+                      {t('Cancel order')}
                     </button>
                   </div>
                 </form>
@@ -290,6 +295,7 @@ function OrderModal({ id, onClose, onChanged }: { id: number; onClose: () => voi
 }
 
 function NewOrderModal({ initial, onClose, onCreated }: { initial: DraftLine[]; onClose: () => void; onCreated: () => void }) {
+  const t = useT();
   const business = useBusiness();
   const fmt = money(business);
   const suppliers = useAsync(() => api.get<Supplier[]>('/api/suppliers'), []);
@@ -342,13 +348,13 @@ function NewOrderModal({ initial, onClose, onCreated }: { initial: DraftLine[]; 
   };
 
   return (
-    <Modal title="New purchase order" onClose={onClose} wide>
+    <Modal title={t('New purchase order')} onClose={onClose} wide>
       <form className="form" onSubmit={submit}>
         <ErrorBanner message={error ?? suppliers.error} />
         <div className="grid-2">
-          <Field label="Supplier" hint={suppliers.data?.length === 0 ? 'Add a supplier on the Suppliers tab first' : undefined}>
+          <Field label={t('Supplier')} hint={suppliers.data?.length === 0 ? t('Add a supplier on the Suppliers tab first') : undefined}>
             <select value={supplierId} onChange={(e) => setSupplierId(e.target.value)} required>
-              <option value="">Choose a supplier</option>
+              <option value="">{t('Choose a supplier')}</option>
               {(suppliers.data ?? []).map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
@@ -356,33 +362,33 @@ function NewOrderModal({ initial, onClose, onCreated }: { initial: DraftLine[]; 
               ))}
             </select>
           </Field>
-          <Field label="Expected delivery (optional)">
+          <Field label={t('Expected delivery (optional)')}>
             <input type="date" value={expectedDate} onChange={(e) => setExpectedDate(e.target.value)} />
           </Field>
         </div>
         <div className="customer-picker">
-          <input placeholder="Search products to add by name or barcode" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input placeholder={t('Search products to add by name or barcode')} value={q} onChange={(e) => setQ(e.target.value)} />
           {results.length > 0 && (
             <div className="dropdown">
               {results.map((p) => (
                 <button type="button" key={p.id} className="dropdown-item" onClick={() => add(p)}>
-                  {p.name} <span className="muted">{p.stockQuantity} in stock</span>
+                  {p.name} <span className="muted">{t('{n} in stock', { n: p.stockQuantity })}</span>
                 </button>
               ))}
             </div>
           )}
         </div>
         {lines.length === 0 ? (
-          <div className="state empty">Add the products you are ordering.</div>
+          <div className="state empty">{t('Add the products you are ordering.')}</div>
         ) : (
           <table className="table">
             <thead>
               <tr>
-                <th>Product</th>
-                <th className="num">In stock</th>
-                <th className="num">Quantity</th>
-                <th className="num">Unit cost</th>
-                <th className="num">Line total</th>
+                <th>{t('Product')}</th>
+                <th className="num">{t('In stock')}</th>
+                <th className="num">{t('Quantity')}</th>
+                <th className="num">{t('Unit cost')}</th>
+                <th className="num">{t('Line total')}</th>
                 <th />
               </tr>
             </thead>
@@ -392,15 +398,15 @@ function NewOrderModal({ initial, onClose, onCreated }: { initial: DraftLine[]; 
                   <td>{l.name}</td>
                   <td className="num">{l.stock}</td>
                   <td className="num">
-                    <input className="qty-input" type="number" min={1} value={l.quantity} onChange={(e) => setLine(l.productId, { quantity: e.target.value })} required aria-label={`Quantity of ${l.name}`} />
+                    <input className="qty-input" type="number" min={1} value={l.quantity} onChange={(e) => setLine(l.productId, { quantity: e.target.value })} required aria-label={t('Quantity of {name}', { name: l.name })} />
                   </td>
                   <td className="num">
-                    <input className="disc-input" type="number" min={0} step="0.01" value={l.unitCost} onChange={(e) => setLine(l.productId, { unitCost: e.target.value })} required aria-label={`Unit cost of ${l.name}`} />
+                    <input className="disc-input" type="number" min={0} step="0.01" value={l.unitCost} onChange={(e) => setLine(l.productId, { unitCost: e.target.value })} required aria-label={t('Unit cost of {name}', { name: l.name })} />
                   </td>
                   <td className="num">{fmt(Number(l.unitCost || 0) * Math.floor(Number(l.quantity || 0)))}</td>
                   <td>
                     <button type="button" className="btn btn-small btn-ghost" onClick={() => setLines(lines.filter((x) => x.productId !== l.productId))}>
-                      Remove
+                      {t('Remove')}
                     </button>
                   </td>
                 </tr>
@@ -408,18 +414,18 @@ function NewOrderModal({ initial, onClose, onCreated }: { initial: DraftLine[]; 
             </tbody>
           </table>
         )}
-        <Field label="Note (optional)">
+        <Field label={t('Note (optional)')}>
           <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
         </Field>
         <div className="due">
-          Order total <strong>{fmt(totalCents / 100)}</strong>
+          {t('Order total')} <strong>{fmt(totalCents / 100)}</strong>
         </div>
         <div className="actions">
           <button type="button" className="btn" onClick={onClose}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button className="btn btn-primary" disabled={busy || lines.length === 0 || !supplierId}>
-            {busy ? 'Saving…' : 'Create order'}
+            {busy ? t('Saving…') : t('Create order')}
           </button>
         </div>
       </form>
@@ -428,6 +434,7 @@ function NewOrderModal({ initial, onClose, onCreated }: { initial: DraftLine[]; 
 }
 
 function Reorder({ onOrder }: { onOrder: (lines: DraftLine[]) => void }) {
+  const t = useT();
   const business = useBusiness();
   const fmt = money(business);
   const [cover, setCover] = useState(14);
@@ -438,16 +445,16 @@ function Reorder({ onOrder }: { onOrder: (lines: DraftLine[]) => void }) {
     <>
       <div className="toolbar wrap">
         <label className="inline">
-          Order enough for
+          {t('Order enough for')}
           <select value={cover} onChange={(e) => setCover(Number(e.target.value))}>
             {[7, 14, 30, 60].map((d) => (
               <option key={d} value={d}>
-                {d} days
+                {t('{n} days', { n: d })}
               </option>
             ))}
           </select>
         </label>
-        <span className="muted small grow">Based on the last 30 days of sales, low-stock levels and stock already on order.</span>
+        <span className="muted small grow">{t('Based on the last 30 days of sales, low-stock levels and stock already on order.')}</span>
         <button
           className="btn btn-primary"
           disabled={chosen.length === 0}
@@ -463,10 +470,10 @@ function Reorder({ onOrder }: { onOrder: (lines: DraftLine[]) => void }) {
             )
           }
         >
-          Order selected ({chosen.length})
+          {t('Order selected ({n})', { n: chosen.length })}
         </button>
       </div>
-      <DataState {...list} onRetry={list.reload} isEmpty={(d) => d.length === 0} empty="Nothing needs reordering right now.">
+      <DataState {...list} onRetry={list.reload} isEmpty={(d) => d.length === 0} empty={t('Nothing needs reordering right now.')}>
         {(rows) => (
           <div className="table-wrap">
             <table className="table">
@@ -475,26 +482,26 @@ function Reorder({ onOrder }: { onOrder: (lines: DraftLine[]) => void }) {
                   <th>
                     <input
                       type="checkbox"
-                      aria-label="Select all"
+                      aria-label={t('Select all')}
                       checked={rows.length > 0 && rows.every((r) => picked[r.productId])}
                       onChange={(e) => setPicked(Object.fromEntries(rows.map((r) => [r.productId, e.target.checked])))}
                     />
                   </th>
-                  <th>Product</th>
-                  <th className="num">In stock</th>
-                  <th className="num">Low at</th>
-                  <th className="num">On order</th>
-                  <th className="num">Sells per day</th>
-                  <th className="num">Runs out in</th>
-                  <th className="num">Suggested</th>
-                  <th className="num">Last cost</th>
+                  <th>{t('Product')}</th>
+                  <th className="num">{t('In stock')}</th>
+                  <th className="num">{t('Low at')}</th>
+                  <th className="num">{t('On order')}</th>
+                  <th className="num">{t('Sells per day')}</th>
+                  <th className="num">{t('Runs out in')}</th>
+                  <th className="num">{t('Suggested')}</th>
+                  <th className="num">{t('Last cost')}</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.productId}>
                     <td>
-                      <input type="checkbox" checked={!!picked[r.productId]} onChange={(e) => setPicked({ ...picked, [r.productId]: e.target.checked })} aria-label={`Select ${r.name}`} />
+                      <input type="checkbox" checked={!!picked[r.productId]} onChange={(e) => setPicked({ ...picked, [r.productId]: e.target.checked })} aria-label={t('Select {name}', { name: r.name })} />
                     </td>
                     <td>
                       {r.name}
@@ -504,7 +511,7 @@ function Reorder({ onOrder }: { onOrder: (lines: DraftLine[]) => void }) {
                     <td className="num">{r.lowStockThreshold}</td>
                     <td className="num">{r.onOrder || ''}</td>
                     <td className="num">{r.averageDailySales > 0 ? r.averageDailySales : '–'}</td>
-                    <td className="num">{r.daysOfStockLeft != null ? `${r.daysOfStockLeft} days` : r.stock <= 0 ? 'out now' : '–'}</td>
+                    <td className="num">{r.daysOfStockLeft != null ? t('{n} days', { n: r.daysOfStockLeft }) : r.stock <= 0 ? t('out now') : '–'}</td>
                     <td className="num strong">{r.suggestedQuantity}</td>
                     <td className="num">{r.lastUnitCost != null ? fmt(r.lastUnitCost) : ''}</td>
                   </tr>
@@ -519,6 +526,7 @@ function Reorder({ onOrder }: { onOrder: (lines: DraftLine[]) => void }) {
 }
 
 function Suppliers() {
+  const t = useT();
   const [q, setQ] = useState('');
   const [all, setAll] = useState(false);
   const dq = useDebounced(q);
@@ -527,25 +535,25 @@ function Suppliers() {
   return (
     <>
       <div className="toolbar">
-        <input className="grow" placeholder="Search suppliers" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="grow" placeholder={t('Search suppliers')} value={q} onChange={(e) => setQ(e.target.value)} />
         <label className="check">
-          <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Show inactive
+          <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> {t('Show inactive')}
         </label>
         <button className="btn btn-primary" onClick={() => setEditing('new')}>
-          Add supplier
+          {t('Add supplier')}
         </button>
       </div>
-      <DataState {...list} onRetry={list.reload} isEmpty={(d) => d.length === 0} empty="No suppliers yet.">
+      <DataState {...list} onRetry={list.reload} isEmpty={(d) => d.length === 0} empty={t('No suppliers yet.')}>
         {(rows) => (
           <div className="table-wrap">
             <table className="table">
               <thead>
                 <tr>
-                  <th>Name</th>
-                  <th>Contact</th>
-                  <th>Phone</th>
-                  <th>Email</th>
-                  <th className="num">Open orders</th>
+                  <th>{t('Name')}</th>
+                  <th>{t('Contact')}</th>
+                  <th>{t('Phone')}</th>
+                  <th>{t('Email')}</th>
+                  <th className="num">{t('Open orders')}</th>
                   <th />
                 </tr>
               </thead>
@@ -553,7 +561,7 @@ function Suppliers() {
                 {rows.map((s) => (
                   <tr key={s.id}>
                     <td>
-                      {s.name} {!s.active && <StatusPill tone="muted">Inactive</StatusPill>}
+                      {s.name} {!s.active && <StatusPill tone="muted">{t('Inactive')}</StatusPill>}
                       {s.notes && <div className="muted small">{s.notes}</div>}
                     </td>
                     <td>{s.contactPerson ?? ''}</td>
@@ -562,7 +570,7 @@ function Suppliers() {
                     <td className="num">{s.openOrders || ''}</td>
                     <td className="row-actions">
                       <button className="btn btn-small" onClick={() => setEditing(s)}>
-                        Edit
+                        {t('Edit')}
                       </button>
                     </td>
                   </tr>
@@ -587,6 +595,7 @@ function Suppliers() {
 }
 
 function SupplierModal({ supplier, onClose, onSaved }: { supplier?: Supplier; onClose: () => void; onSaved: () => void }) {
+  const t = useT();
   const [form, setForm] = useState({
     name: supplier?.name ?? '',
     contactPerson: supplier?.contactPerson ?? '',
@@ -601,7 +610,7 @@ function SupplierModal({ supplier, onClose, onSaved }: { supplier?: Supplier; on
   const set = (k: 'name' | 'contactPerson' | 'phone' | 'email' | 'address' | 'notes') => (e: { target: { value: string } }) =>
     setForm({ ...form, [k]: e.target.value });
   return (
-    <Modal title={supplier ? 'Edit supplier' : 'New supplier'} onClose={onClose}>
+    <Modal title={supplier ? t('Edit supplier') : t('New supplier')} onClose={onClose}>
       <form
         className="form"
         onSubmit={async (e) => {
@@ -620,37 +629,37 @@ function SupplierModal({ supplier, onClose, onSaved }: { supplier?: Supplier; on
         }}
       >
         <ErrorBanner message={error} />
-        <Field label="Name">
+        <Field label={t('Name')}>
           <input value={form.name} onChange={set('name')} required maxLength={150} autoFocus />
         </Field>
         <div className="grid-2">
-          <Field label="Contact person (optional)">
+          <Field label={t('Contact person (optional)')}>
             <input value={form.contactPerson} onChange={set('contactPerson')} maxLength={150} />
           </Field>
-          <Field label="Phone (optional)">
+          <Field label={t('Phone (optional)')}>
             <input value={form.phone} onChange={set('phone')} maxLength={50} />
           </Field>
-          <Field label="Email (optional)">
+          <Field label={t('Email (optional)')}>
             <input type="email" value={form.email} onChange={set('email')} maxLength={254} />
           </Field>
-          <Field label="Address (optional)">
+          <Field label={t('Address (optional)')}>
             <input value={form.address} onChange={set('address')} maxLength={300} />
           </Field>
         </div>
-        <Field label="Notes (optional)" hint="For example delivery days or payment terms">
+        <Field label={t('Notes (optional)')} hint={t('For example delivery days or payment terms')}>
           <input value={form.notes} onChange={set('notes')} maxLength={500} />
         </Field>
         {supplier && (
           <label className="check">
-            <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} /> Active
+            <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} /> {t('Active')}
           </label>
         )}
         <div className="actions">
           <button type="button" className="btn" onClick={onClose}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button className="btn btn-primary" disabled={busy}>
-            {busy ? 'Saving…' : 'Save supplier'}
+            {busy ? t('Saving…') : t('Save supplier')}
           </button>
         </div>
       </form>

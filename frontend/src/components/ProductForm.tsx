@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError, errorMessage } from '../api/client';
 import type { Product } from '../api/types';
 import { useBusiness } from '../auth/AuthContext';
+import { useT } from '../i18n/I18nProvider';
 import { money } from '../lib/format';
 import CameraScanner, { CameraButton } from './CameraScanner';
 import { ErrorBanner, Field } from './ui';
@@ -19,6 +20,7 @@ const str = (v: number | undefined | null) => (v === undefined || v === null ? '
 
 export default function ProductForm({ product, presetBarcode, onSaved, onCancel, onOpenExisting }: Props) {
   const business = useBusiness();
+  const t = useT();
   const fmt = money(business);
   const editing = !!product;
   const [form, setForm] = useState({
@@ -93,7 +95,7 @@ export default function ProductForm({ product, presetBarcode, onSaved, onCancel,
   return (
     <form onSubmit={submit} className="form">
       <ErrorBanner message={error instanceof ApiError ? error.message : error} />
-      <Field label="Barcode" hint="Scan it with a USB scanner or the camera, or type it. Leave empty for items without a barcode." error={fe('barcode')}>
+      <Field label={t('Barcode')} hint={t('Scan it with a USB scanner or the camera, or type it. Leave empty for items without a barcode.')} error={fe('barcode')}>
         <div className="input-with-button">
         <input
           ref={barcodeRef}
@@ -115,7 +117,7 @@ export default function ProductForm({ product, presetBarcode, onSaved, onCancel,
       </Field>
       {cameraOpen && (
         <CameraScanner
-          title="Scan product barcode"
+          title={t('Scan product barcode')}
           onClose={() => setCameraOpen(false)}
           onDetected={(code) => {
             setForm((f) => ({ ...f, barcode: code }));
@@ -127,41 +129,42 @@ export default function ProductForm({ product, presetBarcode, onSaved, onCancel,
       {existing && (
         <div className="alert alert-warn">
           <div>
-            This barcode is already registered to <strong>{existing.name}</strong> ({fmt(existing.sellingPrice)}, {existing.stockQuantity}{' '}
-            in stock{existing.active ? '' : ', archived'}).
+            {t('This barcode is already registered to')} <strong>{existing.name}</strong> ({fmt(existing.sellingPrice)},{' '}
+            {t('{n} in stock', { n: existing.stockQuantity })}
+            {existing.active ? '' : `, ${t('archived')}`}).
           </div>
           {onOpenExisting && (
             <button type="button" className="btn btn-small" onClick={() => onOpenExisting(existing)}>
-              Open existing product
+              {t('Open existing product')}
             </button>
           )}
         </div>
       )}
-      <Field label="Name" error={fe('name')}>
+      <Field label={t('Name')} error={fe('name')}>
         <input ref={nameRef} value={form.name} onChange={set('name')} required maxLength={200} />
       </Field>
       <div className="grid-2">
-        <Field label="Selling price" error={fe('sellingPrice')}>
+        <Field label={t('Selling price')} error={fe('sellingPrice')}>
           <input type="number" inputMode="decimal" min="0" step="0.01" value={form.sellingPrice} onChange={set('sellingPrice')} required />
         </Field>
-        <Field label="Cost price (optional)" error={fe('costPrice')} hint="Used for profit estimates">
+        <Field label={t('Cost price (optional)')} error={fe('costPrice')} hint={t('Used for profit estimates')}>
           <input type="number" inputMode="decimal" min="0" step="0.01" value={form.costPrice} onChange={set('costPrice')} />
         </Field>
       </div>
       <div className="grid-3">
         {!editing && (
-          <Field label="Opening stock" error={fe('initialStock')}>
+          <Field label={t('Opening stock')} error={fe('initialStock')}>
             <input type="number" inputMode="numeric" min="0" step="1" value={form.initialStock} onChange={set('initialStock')} />
           </Field>
         )}
-        <Field label="Low-stock alert at" error={fe('lowStockThreshold')}>
+        <Field label={t('Low-stock alert at')} error={fe('lowStockThreshold')}>
           <input type="number" inputMode="numeric" min="0" step="1" value={form.lowStockThreshold} onChange={set('lowStockThreshold')} required />
         </Field>
-        <Field label={`${business.taxLabel} rate %`} error={fe('taxRate')}>
+        <Field label={t('{tax} rate %', { tax: t(business.taxLabel) })} error={fe('taxRate')}>
           <input type="number" inputMode="decimal" min="0" max="100" step="0.001" value={form.taxRate} onChange={set('taxRate')} />
         </Field>
       </div>
-      <Field label="Category" error={fe('category')}>
+      <Field label={t('Category')} error={fe('category')}>
         <input value={form.category} onChange={set('category')} list="categories" maxLength={100} />
         <datalist id="categories">
           {categories.map((c) => (
@@ -169,13 +172,13 @@ export default function ProductForm({ product, presetBarcode, onSaved, onCancel,
           ))}
         </datalist>
       </Field>
-      {editing && <p className="muted">Stock is changed from Inventory (receive or adjust), so every change is recorded.</p>}
+      {editing && <p className="muted">{t('Stock is changed from Inventory (receive or adjust), so every change is recorded.')}</p>}
       <div className="actions">
         <button type="button" className="btn" onClick={onCancel}>
-          Cancel
+          {t('Cancel')}
         </button>
         <button className="btn btn-primary" disabled={busy}>
-          {busy ? 'Saving…' : editing ? 'Save changes' : 'Add product'}
+          {busy ? t('Saving…') : editing ? t('Save changes') : t('Add product')}
         </button>
       </div>
     </form>

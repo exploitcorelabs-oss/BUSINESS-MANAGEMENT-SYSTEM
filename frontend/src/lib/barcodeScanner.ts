@@ -7,6 +7,9 @@
  * the app, so scanning works without internet access beyond the app server itself.
  */
 
+// .ts extension so node's test runner can load this file directly.
+import { tr } from '../i18n/core.ts';
+
 /** The 1D and 2D formats shops meet on product packaging and shelf labels. */
 export const SCAN_FORMATS = [
   'ean_13',
@@ -41,12 +44,12 @@ interface NativeDetectorCtor {
  * Browsers only expose the camera on HTTPS pages and on localhost.
  */
 export function cameraUnavailableReason(): string | null {
-  if (typeof window === 'undefined') return 'No browser window.';
+  if (typeof window === 'undefined') return tr('No browser window.');
   if (!window.isSecureContext) {
-    return 'The browser only allows the camera on a secure (https://) address or on localhost. Open this app over HTTPS to scan with the camera, or use a USB scanner or type the code.';
+    return tr('The browser only allows the camera on a secure (https://) address or on localhost. Open this app over HTTPS to scan with the camera, or use a USB scanner or type the code.');
   }
   if (!navigator.mediaDevices?.getUserMedia) {
-    return 'This browser does not support camera access. Use a USB scanner or type the code.';
+    return tr('This browser does not support camera access. Use a USB scanner or type the code.');
   }
   return null;
 }
@@ -95,15 +98,15 @@ export function cameraErrorMessage(err: unknown): string {
   switch (name) {
     case 'NotAllowedError':
     case 'SecurityError':
-      return 'Camera permission was refused. Allow the camera for this site in the browser settings, then try again.';
+      return tr('Camera permission was refused. Allow the camera for this site in the browser settings, then try again.');
     case 'NotFoundError':
     case 'OverconstrainedError':
-      return 'No camera was found on this device.';
+      return tr('No camera was found on this device.');
     case 'NotReadableError':
     case 'AbortError':
-      return 'The camera is busy in another app or tab. Close it there and try again.';
+      return tr('The camera is busy in another app or tab. Close it there and try again.');
     default:
-      return err instanceof Error && err.message ? `Could not start the camera: ${err.message}` : 'Could not start the camera.';
+      return err instanceof Error && err.message ? tr('Could not start the camera: {reason}', { reason: err.message }) : tr('Could not start the camera.');
   }
 }
 

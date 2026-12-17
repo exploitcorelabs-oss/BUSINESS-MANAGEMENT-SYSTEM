@@ -3,6 +3,8 @@ package com.bms.common;
 import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.MessageSource;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
@@ -20,24 +22,44 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
+    private final MessageSource messages;
+
+    public GlobalExceptionHandler(MessageSource messages) {
+        this.messages = messages;
+    }
+
+    /** The message for the request's language (Accept-Language), or the English text when no translation exists. */
+    private String tr(String key, Object[] args, String english) {
+        String m = messages.getMessage(key, args, null, LocaleContextHolder.getLocale());
+        return m != null ? m : english;
+    }
+
+    private String tr(String code, String english) {
+        return tr("error." + code, null, english);
+    }
+
     @ExceptionHandler(ApiException.class)
     ResponseEntity<ErrorResponse> handleApi(ApiException ex) {
         Object details = ex instanceof DetailedApiException d ? d.getDetails() : null;
-        return build(ex.getStatus(), ex.getCode(), ex.getMessage(), null, details);
+        return build(ex.getStatus(), ex.getCode(), tr(ex.getMessageKey(), ex.getArgs(), ex.getMessage()), null, details);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     ResponseEntity<ErrorResponse> handleValidation(MethodArgumentNotValidException ex) {
+        Locale locale = LocaleContextHolder.getLocale();
+        // Field messages resolve through codes such as Size.password or NotBlank (messages_sw.properties),
+        // falling back to the validator's English message.
         List<ErrorResponse.FieldError> fields = ex.getBindingResult().getFieldErrors().stream()
-                .map(f -> new ErrorResponse.FieldError(f.getField(), f.getDefaultMessage()))
+                .map(f -> new ErrorResponse.FieldError(f.getField(), messages.getMessage(f, locale)))
                 .toList();
-        String message = fields.isEmpty() ? "Request is not valid"
-                : fields.get(0).field() + ": " + fields.get(0).message();
+        String message = fields.isEmpty() ? tr("VALIDATION_FAILED", "Request is not valid")
+                : tr("field." + fields.get(0).field(), null, fields.get(0).field()) + ": " + fields.get(0).message();
         return build(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", message, fields, null);
     }
 
@@ -46,31 +68,31 @@ public class GlobalExceptionHandler {
         List<ErrorResponse.FieldError> fields = ex.getConstraintViolations().stream()
                 .map(v -> new ErrorResponse.FieldError(v.getPropertyPath().toString(), v.getMessage()))
                 .toList();
-        return build(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Request is not valid", fields, null);
+        return build(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", tr("VALIDATION_FAILED", "Request is not valid"), fields, null);
     }
 
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class,
             MissingServletRequestParameterException.class})
     ResponseEntity<ErrorResponse> handleBadInput(Exception ex) {
-        return build(HttpStatus.BAD_REQUEST, "BAD_REQUEST", "Request is malformed or has a value of the wrong type", null, null);
+        return build(HttpStatus.BAD_REQUEST, "BAD_REQUEST", tr("BAD_REQUEST", "Request is malformed or has a value of the wrong type"), null, null);
     }
 
     @ExceptionHandler({AccessDeniedException.class, AuthorizationDeniedException.class})
     ResponseEntity<ErrorResponse> handleDenied(Exception ex) {
-        return build(HttpStatus.FORBIDDEN, "FORBIDDEN", "Your role does not allow this action", null, null);
+        return build(HttpStatus.FORBIDDEN, "FORBIDDEN", tr("FORBIDDEN", "Your role does not allow this action"), null, null);
     }
 
     @ExceptionHandler(OptimisticLockingFailureException.class)
     ResponseEntity<ErrorResponse> handleOptimistic(OptimisticLockingFailureException ex) {
         return build(HttpStatus.CONFLICT, "CONCURRENT_UPDATE",
-                "This record was changed by someone else. Reload and try again.", null, null);
+                tr("CONCURRENT_UPDATE", "This record was changed by someone else. Reload and try again."), null, null);
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     ResponseEntity<ErrorResponse> handleIntegrity(DataIntegrityViolationException ex) {
         log.warn("Data integrity violation: {}", ex.getMostSpecificCause().getMessage());
         return build(HttpStatus.CONFLICT, "DATA_CONFLICT",
-                "The change conflicts with existing data and was not saved", null, null);
+                tr("DATA_CONFLICT", "The change conflicts with existing data and was not saved"), null, null);
     }
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
@@ -80,14 +102,14 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(NoResourceFoundException.class)
     ResponseEntity<ErrorResponse> handleNoResource(NoResourceFoundException ex) {
-        return build(HttpStatus.NOT_FOUND, "NOT_FOUND", "Not found", null, null);
+        return build(HttpStatus.NOT_FOUND, "NOT_FOUND", tr("NOT_FOUND", "Not found"), null, null);
     }
 
     @ExceptionHandler(Exception.class)
     ResponseEntity<ErrorResponse> handleOther(Exception ex) {
         log.error("Unhandled error", ex);
         return build(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR",
-                "Something went wrong. Nothing was saved for this request.", null, null);
+                tr("INTERNAL_ERROR", "Something went wrong. Nothing was saved for this request."), null, null);
     }
 
     private ResponseEntity<ErrorResponse> build(HttpStatus status, String code, String message,

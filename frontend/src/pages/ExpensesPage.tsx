@@ -5,7 +5,9 @@ import { useBusiness } from '../auth/AuthContext';
 import { DataState, ErrorBanner, Field, Modal, Pagination, StatusPill } from '../components/ui';
 import { firstOfMonthIn, formatDateTime, money, todayIn } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
+import { useT } from '../i18n/I18nProvider';
 
+// Labels are English; shown through t().
 export const expenseMethodLabels: Record<ExpenseMethod, string> = {
   CASH: 'Cash',
   CARD: 'Card',
@@ -14,6 +16,7 @@ export const expenseMethodLabels: Record<ExpenseMethod, string> = {
 };
 
 export default function ExpensesPage() {
+  const t = useT();
   const business = useBusiness();
   const fmt = money(business);
   const [from, setFrom] = useState(firstOfMonthIn(business.timezone));
@@ -32,20 +35,20 @@ export default function ExpensesPage() {
   return (
     <div>
       <div className="page-head">
-        <h1>Expenses</h1>
+        <h1>{t('Expenses')}</h1>
         <button className="btn btn-primary" onClick={() => setAdding(true)}>
-          Record expense
+          {t('Record expense')}
         </button>
       </div>
       <div className="toolbar wrap">
         <label className="inline">
-          From <input type="date" value={from} max={to} onChange={(e) => (setFrom(e.target.value), setPage(0))} />
+          {t('From')} <input type="date" value={from} max={to} onChange={(e) => (setFrom(e.target.value), setPage(0))} />
         </label>
         <label className="inline">
-          To <input type="date" value={to} min={from} onChange={(e) => (setTo(e.target.value), setPage(0))} />
+          {t('To')} <input type="date" value={to} min={from} onChange={(e) => (setTo(e.target.value), setPage(0))} />
         </label>
-        <select value={category} onChange={(e) => (setCategory(e.target.value), setPage(0))} aria-label="Category">
-          <option value="">All categories</option>
+        <select value={category} onChange={(e) => (setCategory(e.target.value), setPage(0))} aria-label={t('Category')}>
+          <option value="">{t('All categories')}</option>
           {(categories.data ?? []).map((c) => (
             <option key={c} value={c}>
               {c}
@@ -53,7 +56,7 @@ export default function ExpensesPage() {
           ))}
         </select>
         <label className="check">
-          <input type="checkbox" checked={showVoided} onChange={(e) => setShowVoided(e.target.checked)} /> Show voided
+          <input type="checkbox" checked={showVoided} onChange={(e) => setShowVoided(e.target.checked)} /> {t('Show voided')}
         </label>
       </div>
       <DataState {...list} onRetry={list.reload}>
@@ -61,31 +64,31 @@ export default function ExpensesPage() {
           <>
             <div className="stat-grid">
               <div className="card stat">
-                <div className="stat-label">Total spent</div>
+                <div className="stat-label">{t('Total spent')}</div>
                 <div className="stat-value">{fmt(data.total)}</div>
-                <div className="muted small">Voided expenses are left out</div>
+                <div className="muted small">{t('Voided expenses are left out')}</div>
               </div>
               {data.byCategory.slice(0, 3).map((c) => (
                 <div className="card stat" key={c.category}>
                   <div className="stat-label">{c.category}</div>
                   <div className="stat-value">{fmt(c.amount)}</div>
-                  <div className="muted small">{c.count} entries</div>
+                  <div className="muted small">{t('{n} entries', { n: c.count })}</div>
                 </div>
               ))}
             </div>
             {data.content.length === 0 ? (
-              <div className="state empty">No expenses in this period.</div>
+              <div className="state empty">{t('No expenses in this period.')}</div>
             ) : (
               <div className="table-wrap">
                 <table className="table">
                   <thead>
                     <tr>
-                      <th>Date</th>
-                      <th>Category</th>
-                      <th>Description</th>
-                      <th>Paid to</th>
-                      <th>Paid by</th>
-                      <th className="num">Amount</th>
+                      <th>{t('Date')}</th>
+                      <th>{t('Category')}</th>
+                      <th>{t('Description')}</th>
+                      <th>{t('Paid to')}</th>
+                      <th>{t('Paid by')}</th>
+                      <th className="num">{t('Amount')}</th>
                       <th />
                     </tr>
                   </thead>
@@ -97,11 +100,11 @@ export default function ExpensesPage() {
                         <td>
                           {e.description ?? ''}
                           <div className="muted small">
-                            Recorded by {e.userName}
+                            {t('Recorded by {name}', { name: e.userName })}
                             {e.voided && (
                               <>
                                 {' '}
-                                · <StatusPill tone="muted">Voided</StatusPill> {e.voidReason} ({e.voidedByName},{' '}
+                                · <StatusPill tone="muted">{t('Voided')}</StatusPill> {e.voidReason} ({e.voidedByName},{' '}
                                 {formatDateTime(e.voidedAt, business.timezone)})
                               </>
                             )}
@@ -109,14 +112,14 @@ export default function ExpensesPage() {
                         </td>
                         <td>{e.paidTo ?? ''}</td>
                         <td>
-                          {expenseMethodLabels[e.method]}
+                          {t(expenseMethodLabels[e.method])}
                           {e.reference && <div className="muted small">{e.reference}</div>}
                         </td>
                         <td className="num strong">{fmt(e.amount)}</td>
                         <td className="row-actions">
                           {!e.voided && (
                             <button className="btn btn-small btn-ghost" onClick={() => setVoiding(e)}>
-                              Void
+                              {t('Void')}
                             </button>
                           )}
                         </td>
@@ -156,6 +159,7 @@ export default function ExpensesPage() {
 }
 
 function ExpenseModal({ categories, onClose, onSaved }: { categories: string[]; onClose: () => void; onSaved: () => void }) {
+  const t = useT();
   const business = useBusiness();
   const [form, setForm] = useState({
     expenseDate: todayIn(business.timezone),
@@ -184,14 +188,14 @@ function ExpenseModal({ categories, onClose, onSaved }: { categories: string[]; 
     }
   };
   return (
-    <Modal title="Record expense" onClose={onClose}>
+    <Modal title={t('Record expense')} onClose={onClose}>
       <form className="form" onSubmit={submit}>
         <ErrorBanner message={error} />
         <div className="grid-2">
-          <Field label="Date">
+          <Field label={t('Date')}>
             <input type="date" value={form.expenseDate} max={todayIn(business.timezone)} onChange={set('expenseDate')} required />
           </Field>
-          <Field label="Category" hint="Pick one or type a new one">
+          <Field label={t('Category')} hint={t('Pick one or type a new one')}>
             <input list="expense-categories" value={form.category} onChange={set('category')} required maxLength={60} autoFocus />
             <datalist id="expense-categories">
               {categories.map((c) => (
@@ -199,34 +203,34 @@ function ExpenseModal({ categories, onClose, onSaved }: { categories: string[]; 
               ))}
             </datalist>
           </Field>
-          <Field label="Amount">
+          <Field label={t('Amount')}>
             <input type="number" min="0.01" step="0.01" inputMode="decimal" value={form.amount} onChange={set('amount')} required />
           </Field>
-          <Field label="Paid by">
+          <Field label={t('Paid by')}>
             <select value={form.method} onChange={set('method')}>
               {(Object.keys(expenseMethodLabels) as ExpenseMethod[]).map((m) => (
                 <option key={m} value={m}>
-                  {expenseMethodLabels[m]}
+                  {t(expenseMethodLabels[m])}
                 </option>
               ))}
             </select>
           </Field>
-          <Field label="Paid to (optional)">
+          <Field label={t('Paid to (optional)')}>
             <input value={form.paidTo} onChange={set('paidTo')} maxLength={150} />
           </Field>
-          <Field label="Reference (optional)" hint="Receipt or transaction code">
+          <Field label={t('Reference (optional)')} hint={t('Receipt or transaction code')}>
             <input value={form.reference} onChange={set('reference')} maxLength={100} />
           </Field>
         </div>
-        <Field label="Description (optional)">
+        <Field label={t('Description (optional)')}>
           <input value={form.description} onChange={set('description')} maxLength={300} />
         </Field>
         <div className="actions">
           <button type="button" className="btn" onClick={onClose}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button className="btn btn-primary" disabled={busy}>
-            {busy ? 'Saving…' : 'Save expense'}
+            {busy ? t('Saving…') : t('Save expense')}
           </button>
         </div>
       </form>
@@ -235,13 +239,14 @@ function ExpenseModal({ categories, onClose, onSaved }: { categories: string[]; 
 }
 
 function VoidModal({ expense, onClose, onDone }: { expense: Expense; onClose: () => void; onDone: () => void }) {
+  const t = useT();
   const business = useBusiness();
   const fmt = money(business);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
-    <Modal title="Void expense" onClose={onClose}>
+    <Modal title={t('Void expense')} onClose={onClose}>
       <form
         className="form"
         onSubmit={async (e) => {
@@ -259,19 +264,19 @@ function VoidModal({ expense, onClose, onDone }: { expense: Expense; onClose: ()
         }}
       >
         <p>
-          {expense.category} · {fmt(expense.amount)} on {expense.expenseDate}. A voided expense stays in the list for the record but is
-          left out of totals and reports.
+          {t('{category} · {amount} on {date}.', { category: expense.category, amount: fmt(expense.amount), date: expense.expenseDate })}{' '}
+          {t('A voided expense stays in the list for the record but is left out of totals and reports.')}
         </p>
         <ErrorBanner message={error} />
-        <Field label="Reason (required)">
+        <Field label={t('Reason (required)')}>
           <input value={reason} onChange={(e) => setReason(e.target.value)} required maxLength={500} autoFocus />
         </Field>
         <div className="actions">
           <button type="button" className="btn" onClick={onClose}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button className="btn btn-danger" disabled={busy || !reason.trim()}>
-            Void expense
+            {t('Void expense')}
           </button>
         </div>
       </form>

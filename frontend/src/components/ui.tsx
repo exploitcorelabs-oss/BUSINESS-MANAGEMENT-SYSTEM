@@ -1,22 +1,25 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { Page } from '../api/types';
+import { useT } from '../i18n/I18nProvider';
 
-export function Spinner({ label = 'Loading…' }: { label?: string }) {
+export function Spinner({ label }: { label?: string }) {
+  const t = useT();
   return (
     <div className="state" role="status">
-      <span className="spinner" aria-hidden /> {label}
+      <span className="spinner" aria-hidden /> {label ?? t('Loading…')}
     </div>
   );
 }
 
 export function ErrorBanner({ message, onRetry }: { message: string | null; onRetry?: () => void }) {
+  const t = useT();
   if (!message) return null;
   return (
     <div className="alert alert-error" role="alert">
       <span>{message}</span>
       {onRetry && (
         <button className="btn btn-small" onClick={onRetry}>
-          Try again
+          {t('Try again')}
         </button>
       )}
     </div>
@@ -45,25 +48,27 @@ export function DataState<T>({
   onRetry?: () => void;
   children: (d: T) => ReactNode;
 }) {
+  const t = useT();
   if (error) return <ErrorBanner message={error} onRetry={onRetry} />;
   if (loading && data === null) return <Spinner />;
   if (data === null) return null;
-  if (isEmpty && isEmpty(data)) return <Empty>{empty ?? 'Nothing here yet.'}</Empty>;
+  if (isEmpty && isEmpty(data)) return <Empty>{empty ?? t('Nothing here yet.')}</Empty>;
   return <>{children(data)}</>;
 }
 
 export function Pagination<T>({ page, onPage }: { page: Page<T>; onPage: (p: number) => void }) {
-  if (page.totalPages <= 1) return <div className="pager muted">{page.totalElements} total</div>;
+  const t = useT();
+  if (page.totalPages <= 1) return <div className="pager muted">{t('{n} total', { n: page.totalElements })}</div>;
   return (
     <div className="pager">
       <button className="btn btn-small" disabled={page.page === 0} onClick={() => onPage(page.page - 1)}>
-        Previous
+        {t('Previous')}
       </button>
       <span className="muted">
-        Page {page.page + 1} of {page.totalPages} · {page.totalElements} total
+        {t('Page {page} of {pages} · {n} total', { page: page.page + 1, pages: page.totalPages, n: page.totalElements })}
       </span>
       <button className="btn btn-small" disabled={page.page + 1 >= page.totalPages} onClick={() => onPage(page.page + 1)}>
-        Next
+        {t('Next')}
       </button>
     </div>
   );
@@ -80,6 +85,7 @@ export function Modal({
   children: ReactNode;
   wide?: boolean;
 }) {
+  const t = useT();
   const backdropRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -96,7 +102,7 @@ export function Modal({
       <div className={'modal' + (wide ? ' modal-wide' : '')} role="dialog" aria-modal="true" aria-label={title}>
         <div className="modal-head">
           <h2>{title}</h2>
-          <button className="btn btn-ghost" onClick={onClose} aria-label="Close">
+          <button className="btn btn-ghost" onClick={onClose} aria-label={t('Close')}>
             ✕
           </button>
         </div>
