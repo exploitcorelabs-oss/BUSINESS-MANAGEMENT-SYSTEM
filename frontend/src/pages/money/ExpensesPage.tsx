@@ -1,11 +1,15 @@
-import { useState, type FormEvent } from 'react';
-import { api, errorMessage } from '../api/client';
-import type { Expense, ExpenseList, ExpenseMethod } from '../api/types';
-import { useBusiness } from '../auth/AuthContext';
-import { DataState, ErrorBanner, Field, Modal, Pagination, StatusPill } from '../components/ui';
-import { firstOfMonthIn, formatDateTime, money, todayIn } from '../lib/format';
-import { useAsync } from '../lib/useAsync';
-import { useT } from '../i18n/I18nProvider';
+import { useState } from 'react';
+import { api } from '../../api/client';
+import type { Expense, ExpenseList, ExpenseMethod } from '../../api/types';
+import { useBusiness } from '../../auth/AuthContext';
+import { BarList } from '../../components/charts';
+import Icon from '../../components/Icon';
+import { PeriodPicker, usePeriod } from '../../components/Period';
+import { DataState, DataTable, Empty, FormModal, PageHead, Pagination, StatusPill, useToast } from '../../components/ui';
+import { useT } from '../../i18n/I18nProvider';
+import { formatDate, formatDateTime, money, todayIn } from '../../lib/format';
+import { optionsOf } from '../../lib/labels';
+import { useAsync } from '../../lib/useAsync';
 
 // Labels are English; shown through t().
 export const expenseMethodLabels: Record<ExpenseMethod, string> = {
@@ -17,269 +21,148 @@ export const expenseMethodLabels: Record<ExpenseMethod, string> = {
 
 export default function ExpensesPage() {
   const t = useT();
+  const toast = useToast();
   const business = useBusiness();
   const fmt = money(business);
-  const [from, setFrom] = useState(firstOfMonthIn(business.timezone));
-  const [to, setTo] = useState(todayIn(business.timezone));
+  const [period, setPeriod] = usePeriod('month');
   const [category, setCategory] = useState('');
   const [showVoided, setShowVoided] = useState(false);
   const [page, setPage] = useState(0);
   const [adding, setAdding] = useState(false);
   const [voiding, setVoiding] = useState<Expense | null>(null);
   const categories = useAsync(() => api.get<string[]>('/api/expenses/categories'), []);
-  const list = useAsync(
-    () => api.get<ExpenseList>('/api/expenses', { from, to, category, includeVoided: showVoided, page, size: 50 }),
-    [from, to, category, showVoided, page],
-  );
+  const list = useAsync(() => api.get<ExpenseList>('/api/expenses', { from: period.from, to: period.to, category, includeVoided: showVoided, page, size: 50 }), [period, category, showVoided, page]);
 
   return (
     <div>
-      <div className="page-head">
-        <h1>{t('Expenses')}</h1>
+      <PageHead title={t('Expenses')}>
         <button className="btn btn-primary" onClick={() => setAdding(true)}>
-          {t('Record expense')}
+          <Icon name="plus" size={16} /> {t('Record expense')}
         </button>
-      </div>
-      <div className="toolbar wrap">
-        <label className="inline">
-          {t('From')} <input type="date" value={from} max={to} onChange={(e) => (setFrom(e.target.value), setPage(0))} />
-        </label>
-        <label className="inline">
-          {t('To')} <input type="date" value={to} min={from} onChange={(e) => (setTo(e.target.value), setPage(0))} />
-        </label>
+      </PageHead>
+      <div className="toolbar">
+        <PeriodPicker value={period} onChange={(p) => (setPeriod(p), setPage(0))} keys={['week', 'month', 'quarter', 'year', 'custom']} />
         <select value={category} onChange={(e) => (setCategory(e.target.value), setPage(0))} aria-label={t('Category')}>
           <option value="">{t('All categories')}</option>
           {(categories.data ?? []).map((c) => (
             <option key={c} value={c}>
-              {c}
+              {t(c)}
             </option>
           ))}
         </select>
         <label className="check">
-          <input type="checkbox" checked={showVoided} onChange={(e) => setShowVoided(e.target.checked)} /> {t('Show voided')}
+          <input type="checkbox" checked={showVoided} onChange={(e) => (setShowVoided(e.target.checked), setPage(0))} /> {t('Show voided')}
         </label>
       </div>
       <DataState {...list} onRetry={list.reload}>
         {(data) => (
-          <>
-            <div className="stat-grid">
-              <div className="card stat">
-                <div className="stat-label">{t('Total spent')}</div>
-                <div className="stat-value">{fmt(data.total)}</div>
-                <div className="muted small">{t('Voided expenses are left out')}</div>
-              </div>
-              {data.byCategory.slice(0, 3).map((c) => (
-                <div className="card stat" key={c.category}>
-                  <div className="stat-label">{c.category}</div>
-                  <div className="stat-value">{fmt(c.amount)}</div>
-                  <div className="muted small">{t('{n} entries', { n: c.count })}</div>
-                </div>
-              ))}
-            </div>
-            {data.content.length === 0 ? (
-              <div className="state empty">{t('No expenses in this period.')}</div>
-            ) : (
-              <div className="table-wrap">
-                <table className="table">
-                  <thead>
-                    <tr>
-                      <th>{t('Date')}</th>
-                      <th>{t('Category')}</th>
-                      <th>{t('Description')}</th>
-                      <th>{t('Paid to')}</th>
-                      <th>{t('Paid by')}</th>
-                      <th className="num">{t('Amount')}</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.content.map((e) => (
-                      <tr key={e.id} className={e.voided ? 'row-voided' : ''}>
-                        <td>{e.expenseDate}</td>
-                        <td>{e.category}</td>
-                        <td>
-                          {e.description ?? ''}
-                          <div className="muted small">
-                            {t('Recorded by {name}', { name: e.userName })}
-                            {e.voided && (
-                              <>
-                                {' '}
-                                · <StatusPill tone="muted">{t('Voided')}</StatusPill> {e.voidReason} ({e.voidedByName},{' '}
-                                {formatDateTime(e.voidedAt, business.timezone)})
-                              </>
-                            )}
-                          </div>
-                        </td>
-                        <td>{e.paidTo ?? ''}</td>
-                        <td>
-                          {t(expenseMethodLabels[e.method])}
-                          {e.reference && <div className="muted small">{e.reference}</div>}
-                        </td>
-                        <td className="num strong">{fmt(e.amount)}</td>
-                        <td className="row-actions">
-                          {!e.voided && (
-                            <button className="btn btn-small btn-ghost" onClick={() => setVoiding(e)}>
-                              {t('Void')}
-                            </button>
+          <div className="split">
+            <div>
+              {data.content.length === 0 ? (
+                <Empty icon="wallet" title={t('No expenses in this period.')}>
+                  {t('Record rent, transport, airtime and everything else the business pays for.')}
+                </Empty>
+              ) : (
+                <DataTable
+                  rows={data.content}
+                  rowKey={(e) => e.id}
+                  rowClass={(e) => (e.voided ? 'row-voided' : '')}
+                  cols={[
+                    {
+                      head: t('Category'),
+                      main: true,
+                      cell: (e) => (
+                        <>
+                          {t(e.category)} {e.voided && <StatusPill tone="muted">{t('Voided')}</StatusPill>}
+                          <span className="sub">{[e.description, e.paidTo && t('to {name}', { name: e.paidTo })].filter(Boolean).join(' · ')}</span>
+                          {e.voided && (
+                            <span className="sub">
+                              {e.voidReason} ({e.voidedByName}, {formatDateTime(e.voidedAt, business.timezone)})
+                            </span>
                           )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-            <Pagination page={data} onPage={setPage} />
-          </>
+                        </>
+                      ),
+                    },
+                    { head: t('Date'), cell: (e) => formatDate(e.expenseDate), bare: true },
+                    {
+                      head: t('Paid by'),
+                      bare: true,
+                      cell: (e) => (
+                        <>
+                          {t(expenseMethodLabels[e.method])} {e.reference && <span className="muted small">{e.reference}</span>}
+                        </>
+                      ),
+                    },
+                    { head: t('Recorded by'), cell: (e) => e.userName },
+                    { head: t('Amount'), cell: (e) => fmt(e.amount), num: true, side: true },
+                    {
+                      head: '',
+                      actions: true,
+                      cell: (e) =>
+                        !e.voided && (
+                          <button className="btn btn-small btn-ghost" onClick={() => setVoiding(e)}>
+                            {t('Void')}
+                          </button>
+                        ),
+                    },
+                  ]}
+                />
+              )}
+              <Pagination page={data} onPage={setPage} />
+            </div>
+            <aside className="card" style={{ alignSelf: 'start' }}>
+              <h2>{t('Total spent')}</h2>
+              <p style={{ fontSize: '1.4rem', fontWeight: 650 }}>{fmt(data.total)}</p>
+              <p className="muted small">{t('Voided expenses are left out')}</p>
+              <BarList rows={data.byCategory.map((c) => ({ key: c.category, name: t(c.category), value: c.amount, note: t('{n} entries', { n: c.count }) }))} format={fmt} empty="" />
+            </aside>
+          </div>
         )}
       </DataState>
       {adding && (
-        <ExpenseModal
-          categories={categories.data ?? []}
+        <FormModal
+          title={t('Record expense')}
+          submitLabel={t('Save expense')}
+          initial={{ expenseDate: todayIn(business.timezone) }}
+          fields={[
+            { name: 'expenseDate', label: t('Date'), type: 'date', required: true, half: true, max: todayIn(business.timezone) },
+            { name: 'amount', label: t('Amount'), type: 'money', min: '0.01', required: true, half: true },
+            { name: 'category', label: t('Category'), type: 'combo', suggestions: categories.data ?? [], required: true, maxLength: 60, half: true, hint: t('Pick one or type a new one') },
+            { name: 'method', label: t('Paid by'), type: 'select', options: optionsOf(expenseMethodLabels, t), half: true },
+            { name: 'paidTo', label: t('Paid to'), maxLength: 150, half: true },
+            { name: 'reference', label: t('Reference'), maxLength: 100, half: true, hint: t('Receipt or transaction code') },
+            { name: 'description', label: t('Description'), maxLength: 300 },
+          ]}
           onClose={() => setAdding(false)}
-          onSaved={() => {
+          onSubmit={async (v) => {
+            await api.post('/api/expenses', v);
             setAdding(false);
+            toast(t('Expense recorded'));
             list.reload();
             categories.reload();
           }}
         />
       )}
       {voiding && (
-        <VoidModal
-          expense={voiding}
+        <FormModal
+          title={t('Void expense')}
+          intro={
+            <>
+              {t('{category} · {amount} on {date}.', { category: t(voiding.category), amount: fmt(voiding.amount), date: formatDate(voiding.expenseDate) })} {t('A voided expense stays in the list for the record but is left out of totals and reports.')}
+            </>
+          }
+          danger
+          submitLabel={t('Void expense')}
+          fields={[{ name: 'reason', label: t('Reason'), required: true, maxLength: 500 }]}
           onClose={() => setVoiding(null)}
-          onDone={() => {
+          onSubmit={async (v) => {
+            await api.post(`/api/expenses/${voiding.id}/void`, v);
             setVoiding(null);
+            toast(t('Expense voided'));
             list.reload();
           }}
         />
       )}
     </div>
-  );
-}
-
-function ExpenseModal({ categories, onClose, onSaved }: { categories: string[]; onClose: () => void; onSaved: () => void }) {
-  const t = useT();
-  const business = useBusiness();
-  const [form, setForm] = useState({
-    expenseDate: todayIn(business.timezone),
-    category: '',
-    description: '',
-    amount: '',
-    method: 'CASH' as ExpenseMethod,
-    reference: '',
-    paidTo: '',
-  });
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await api.post('/api/expenses', form);
-      onSaved();
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <Modal title={t('Record expense')} onClose={onClose}>
-      <form className="form" onSubmit={submit}>
-        <ErrorBanner message={error} />
-        <div className="grid-2">
-          <Field label={t('Date')}>
-            <input type="date" value={form.expenseDate} max={todayIn(business.timezone)} onChange={set('expenseDate')} required />
-          </Field>
-          <Field label={t('Category')} hint={t('Pick one or type a new one')}>
-            <input list="expense-categories" value={form.category} onChange={set('category')} required maxLength={60} autoFocus />
-            <datalist id="expense-categories">
-              {categories.map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
-          </Field>
-          <Field label={t('Amount')}>
-            <input type="number" min="0.01" step="0.01" inputMode="decimal" value={form.amount} onChange={set('amount')} required />
-          </Field>
-          <Field label={t('Paid by')}>
-            <select value={form.method} onChange={set('method')}>
-              {(Object.keys(expenseMethodLabels) as ExpenseMethod[]).map((m) => (
-                <option key={m} value={m}>
-                  {t(expenseMethodLabels[m])}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label={t('Paid to (optional)')}>
-            <input value={form.paidTo} onChange={set('paidTo')} maxLength={150} />
-          </Field>
-          <Field label={t('Reference (optional)')} hint={t('Receipt or transaction code')}>
-            <input value={form.reference} onChange={set('reference')} maxLength={100} />
-          </Field>
-        </div>
-        <Field label={t('Description (optional)')}>
-          <input value={form.description} onChange={set('description')} maxLength={300} />
-        </Field>
-        <div className="actions">
-          <button type="button" className="btn" onClick={onClose}>
-            {t('Cancel')}
-          </button>
-          <button className="btn btn-primary" disabled={busy}>
-            {busy ? t('Saving…') : t('Save expense')}
-          </button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
-function VoidModal({ expense, onClose, onDone }: { expense: Expense; onClose: () => void; onDone: () => void }) {
-  const t = useT();
-  const business = useBusiness();
-  const fmt = money(business);
-  const [reason, setReason] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  return (
-    <Modal title={t('Void expense')} onClose={onClose}>
-      <form
-        className="form"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          setBusy(true);
-          setError(null);
-          try {
-            await api.post(`/api/expenses/${expense.id}/void`, { reason });
-            onDone();
-          } catch (err) {
-            setError(errorMessage(err));
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        <p>
-          {t('{category} · {amount} on {date}.', { category: expense.category, amount: fmt(expense.amount), date: expense.expenseDate })}{' '}
-          {t('A voided expense stays in the list for the record but is left out of totals and reports.')}
-        </p>
-        <ErrorBanner message={error} />
-        <Field label={t('Reason (required)')}>
-          <input value={reason} onChange={(e) => setReason(e.target.value)} required maxLength={500} autoFocus />
-        </Field>
-        <div className="actions">
-          <button type="button" className="btn" onClick={onClose}>
-            {t('Cancel')}
-          </button>
-          <button className="btn btn-danger" disabled={busy || !reason.trim()}>
-            {t('Void expense')}
-          </button>
-        </div>
-      </form>
-    </Modal>
   );
 }

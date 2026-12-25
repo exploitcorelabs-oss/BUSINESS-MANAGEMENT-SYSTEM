@@ -284,3 +284,36 @@ a.figure:hover { background: #fafcfc; }
 .logo-box { display: grid; place-items: center; width: 84px; height: 84px; border: 1px solid var(--border); border-radius: var(--radius); background: #fff; color: var(--border-strong); overflow: hidden; }
 .logo-box img { max-width: 76px; max-height: 76px; }
 .period { display: inline-flex; flex-wrap: wrap; gap: 0.5rem 0.8rem; align-items: center; max-width: 100%; }
+
+/* Financial statements */
+.statement { max-width: 760px; }
+.statement header { display: grid; gap: 0.15rem; padding-bottom: 0.9rem; }
+.statement header span { color: var(--muted); font-size: 0.87rem; }
+.statement .table { width: 100%; }
+.statement .table td { padding-block: 0.45rem; }
+.statement .group-row th { padding-top: 1.1rem; font-size: 0.87rem; color: var(--ink); background: none; text-transform: none; letter-spacing: 0; }
+.statement .total-row td { font-weight: 600; border-top: 1px solid var(--border-strong); }
+.statement .grand-row td { font-weight: 700; font-size: 1.02rem; border-block: 2px solid var(--ink); }
+
+/* Journal */
+.journal article { padding: 0.85rem 1.1rem; border-bottom: 1px solid var(--border); }
+.journal article:last-child { border-bottom: 0; }
+.journal header { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; align-items: center; margin-bottom: 0.35rem; }
+.journal table { width: 100%; max-width: 720px; border-collapse: collapse; font-size: 0.92rem; }
+.journal td { padding: 0.18rem 0; }
+.journal td.num { width: 26%; text-align: right; }
+.journal td.credit { padding-left: 1.6rem; }
+
+/* Reports list */
+.report-groups { columns: 2 380px; column-gap: 2.5rem; }
+.report-groups section { break-inside: avoid; margin-bottom: 1.8rem; }
+.report-groups h2 { padding-bottom: 0.5rem; border-bottom: 2px solid var(--ink); }
+.report-groups ul { list-style: none; margin: 0; padding: 0; }
+.report-groups a { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.6rem 0.35rem; border-bottom: 1px solid var(--border); color: inherit; text-decoration: none; }
+.report-groups a:hover { background: #eef2f2; }
+.report-groups a strong { display: block; font-weight: 600; }
+.report-groups a span span { color: var(--muted); font-size: 0.88rem; }
+.report-groups a svg { color: var(--muted); flex: none; transform: rotate(-90deg); }
+.qr { display: grid; place-items: center; min-height: 190px; margin: 0.6rem 0; }
+.recovery-codes { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem 1.5rem; margin: 1rem 0; padding: 0.9rem 1.2rem; list-style: none; border: 1px solid var(--border); border-radius: var(--radius); }
+.table tr.sum-row td { border-top: 1px solid var(--border-strong); }

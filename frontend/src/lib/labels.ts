@@ -165,3 +165,39 @@ export const toneOf = (status: string): 'ok' | 'warn' | 'bad' | 'muted' =>
 
 /** Options for a select, translated. */
 export const optionsOf = (labels: Record<string, string>, t: (s: string) => string): [string, string][] => Object.entries(labels).map(([k, v]) => [k, t(v)]);
+
+export const purchaseStatuses: Record<string, string> = {
+  ORDERED: 'Ordered',
+  PARTIALLY_RECEIVED: 'Partly received',
+  RECEIVED: 'Received',
+  CANCELLED: 'Cancelled',
+};
+
+/** Where a ledger entry came from. */
+export const sourceLabels: Record<string, string> = {
+  SALE: 'Sale',
+  REFUND: 'Refund',
+  CUSTOMER_PAYMENT: 'Customer payment',
+  CUSTOMER_OPENING: 'Customer opening balance',
+  EXPENSE: 'Expense',
+  EXPENSE_VOID: 'Expense voided',
+  STOCK_INITIAL: 'Opening stock',
+  STOCK_RECEIVE: 'Stock received',
+  STOCK_ADJUSTMENT: 'Stock correction',
+  STOCK_TRANSFER_OUT: 'Transfer sent',
+  STOCK_TRANSFER_IN: 'Transfer received',
+  COST_CHANGE: 'Cost price changed',
+  SHIFT: 'Cash drawer count',
+  BILL: 'Supplier invoice',
+  BILL_VOID: 'Supplier invoice voided',
+  SUPPLIER_PAYMENT: 'Supplier payment',
+  PURCHASE_RETURN: 'Return to supplier',
+  PAYROLL: 'Payroll',
+  OPENING: 'Opening balance',
+  MANUAL: 'Manual entry',
+  TRANSFER: 'Money moved',
+  INCOME: 'Money in',
+  REVERSAL: 'Reversal',
+};
+/** Entries people make themselves, which may be reversed. */
+export const manualSources = ['MANUAL', 'TRANSFER', 'INCOME', 'OPENING'];

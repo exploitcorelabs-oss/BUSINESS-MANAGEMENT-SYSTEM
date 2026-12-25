@@ -28,7 +28,7 @@ export default function LoginPage() {
       const res = challenge
         ? await api.post<LoginResponse>('/api/auth/login/2fa', { challenge, code: code.trim() })
         : await api.post<LoginResponse & { challenge?: string }>('/api/auth/login', { email: email.trim(), password, remember });
-      if ('challenge' in res && res.challenge) setChallenge(res.challenge);
+      if ('challenge' in res && typeof res.challenge === 'string') setChallenge(res.challenge);
       else signIn(res, remember);
     });
   };

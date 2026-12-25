@@ -408,6 +408,8 @@ export interface Supplier {
   notes?: string;
   active: boolean;
   openOrders: number;
+  balance: Amount;
+  paymentDays: number;
   createdAt: string;
 }
 
@@ -429,6 +431,7 @@ export interface PurchaseOrder {
   supplierId: number;
   supplierName: string;
   supplierPhone?: string;
+  branchName?: string;
   status: PurchaseOrderStatus;
   expectedDate?: string;
   note?: string;
