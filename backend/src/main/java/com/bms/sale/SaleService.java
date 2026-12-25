@@ -1,11 +1,14 @@
 package com.bms.sale;
 
+import com.bms.accounting.PostingService;
 import com.bms.audit.AuditService;
+import com.bms.branch.BranchContext;
 import com.bms.business.Business;
 import com.bms.business.BusinessRepository;
 import com.bms.business.BusinessService;
 import com.bms.common.ApiException;
 import com.bms.common.DateRange;
+import com.bms.common.Db;
 import com.bms.common.Money;
 import com.bms.credit.CreditService;
 import com.bms.customer.Customer;
@@ -16,6 +19,7 @@ import com.bms.product.Product;
 import com.bms.product.ProductRepository;
 import com.bms.security.AuthUser;
 import com.bms.security.CurrentUser;
+import com.bms.security.Permission;
 import com.bms.shift.ShiftService;
 import com.bms.user.UserRepository;
 import org.springframework.data.domain.Page;
@@ -44,11 +48,17 @@ public class SaleService {
     private final AuditService audit;
     private final CreditService credit;
     private final ShiftService shifts;
+    private final BranchContext branches;
+    private final PostingService postings;
+    private final Db db;
 
     public SaleService(SaleRepository sales, RefundRepository refunds, ProductRepository products,
                        CustomerRepository customers, BusinessRepository businessRepo, BusinessService businesses,
                        UserRepository users, InventoryService inventory, AuditService audit, CreditService credit,
-                       ShiftService shifts) {
+                       ShiftService shifts, BranchContext branches, PostingService postings, Db db) {
+        this.branches = branches;
+        this.postings = postings;
+        this.db = db;
         this.credit = credit;
         this.shifts = shifts;
         this.sales = sales;
@@ -63,11 +73,23 @@ public class SaleService {
     }
 
     /**
-     * Completes a sale. Sale, items, payments, stock deductions and the audit entry are saved in one transaction:
-     * any failure rolls all of it back. Repeating a request with the same clientRequestId returns the first sale.
+     * Makes a sale an invoice: the whole amount goes on the customer's account and is due on this date.
      */
+    public record InvoiceTerms(LocalDate dueDate) {}
+
+    /** A sale at the till, at list prices. */
     @Transactional
     public Sale create(SaleDtos.CreateSaleRequest req) {
+        return create(req, null, Map.of());
+    }
+
+    /**
+     * Completes a sale. Sale, items, payments, stock deductions and the audit entry are saved in one transaction:
+     * any failure rolls all of it back. Repeating a request with the same clientRequestId returns the first sale.
+     * prices holds agreed prices by product; anything not in it sells at its list price.
+     */
+    @Transactional
+    public Sale create(SaleDtos.CreateSaleRequest req, InvoiceTerms invoice, Map<Long, BigDecimal> prices) {
         AuthUser me = CurrentUser.get();
         // Locking the business row serialises sales per business: receipt numbers stay sequential and the
         // duplicate-submission check below cannot race.
@@ -75,7 +97,7 @@ public class SaleService {
                 .orElseThrow(() -> ApiException.notFound("Business"));
         Optional<Sale> existing = sales.findByBusinessIdAndClientRequestId(me.businessId(), req.clientRequestId());
         if (existing.isPresent()) return existing.get();
-        if (business.isRequireOpenShift() && !shifts.hasOpenShift(me.userId())) {
+        if (invoice == null && business.isRequireOpenShift() && !shifts.hasOpenShift(me.userId())) {
             throw ApiException.badRequest("SHIFT_REQUIRED", "Open a cash drawer shift before making sales");
         }
 
@@ -84,6 +106,14 @@ public class SaleService {
             customer = customers.findByIdAndBusinessId(req.customerId(), me.businessId())
                     .orElseThrow(() -> ApiException.badRequest("UNKNOWN_CUSTOMER", "The selected customer was not found"));
         }
+
+        Set<String> accepted = Set.of(business.getPaymentMethods().split(","));
+        for (SaleDtos.PaymentRequest p : req.payments()) {
+            if (p.method() != PaymentMethod.CREDIT && !accepted.contains(p.method().name())) {
+                throw ApiException.badRequest("PAYMENT_METHOD_OFF", "This way of paying is turned off in Settings");
+            }
+        }
+        Long branchId = branches.current();
 
         // Merge repeated lines for the same product, keeping first-scan order.
         Map<Long, int[]> qty = new LinkedHashMap<>();
@@ -105,6 +135,11 @@ public class SaleService {
         sale.setPricesIncludeTax(business.isPricesIncludeTax());
         sale.setNote(req.note() == null || req.note().isBlank() ? null : req.note().trim());
         sale.setRefundedTotal(Money.zero());
+        sale.setBranchId(branchId);
+        if (invoice != null) {
+            sale.setKind(SaleKind.INVOICE);
+            sale.setDueDate(invoice.dueDate());
+        }
 
         BigDecimal subtotal = Money.zero(), discountTotal = Money.zero(), taxTotal = Money.zero(), total = Money.zero();
         int lineNo = 1;
@@ -119,19 +154,10 @@ public class SaleService {
             if (discount.signum() > 0 && !business.isDiscountsEnabled()) {
                 throw ApiException.badRequest("DISCOUNTS_DISABLED", "Discounts are turned off for this business");
             }
-            BigDecimal gross = Money.round(p.getSellingPrice().multiply(BigDecimal.valueOf(quantity)));
-            if (discount.compareTo(gross) > 0) {
+            BigDecimal price = prices.getOrDefault(p.getId(), p.getSellingPrice());
+            LineMath line = LineMath.of(price, quantity, discount, p.getTaxRate(), business.isPricesIncludeTax());
+            if (discount.compareTo(line.gross()) > 0) {
                 throw ApiException.badRequest("DISCOUNT_TOO_LARGE", "The discount on \"" + p.getName() + "\" is more than its price").withArgs(p.getName());
-            }
-            BigDecimal net = gross.subtract(discount);
-            BigDecimal tax;
-            BigDecimal lineTotal;
-            if (business.isPricesIncludeTax()) {
-                tax = Money.taxInGross(net, p.getTaxRate());
-                lineTotal = net;
-            } else {
-                tax = Money.taxOnNet(net, p.getTaxRate());
-                lineTotal = net.add(tax);
             }
             SaleItem item = new SaleItem();
             item.setSale(sale);
@@ -140,18 +166,18 @@ public class SaleService {
             item.setProductName(p.getName());
             item.setBarcode(p.getBarcode());
             item.setCategory(p.getCategory());
-            item.setUnitPrice(p.getSellingPrice());
-            item.setCostPrice(p.getCostPrice());
+            item.setUnitPrice(price);
+            item.setCostPrice(p.isTrackStock() ? p.getCostPrice() : BigDecimal.ZERO);
             item.setQuantity(quantity);
             item.setDiscountAmount(discount);
             item.setTaxRate(p.getTaxRate());
-            item.setTaxAmount(tax);
-            item.setLineTotal(lineTotal);
+            item.setTaxAmount(line.tax());
+            item.setLineTotal(line.total());
             sale.getItems().add(item);
-            subtotal = subtotal.add(gross);
+            subtotal = subtotal.add(line.gross());
             discountTotal = discountTotal.add(discount);
-            taxTotal = taxTotal.add(tax);
-            total = total.add(lineTotal);
+            taxTotal = taxTotal.add(line.tax());
+            total = total.add(line.total());
         }
         if (req.expectedTotal() != null && Money.round(req.expectedTotal()).compareTo(total) != 0) {
             throw new ApiException(HttpStatus.CONFLICT, "PRICE_CHANGED",
@@ -162,30 +188,39 @@ public class SaleService {
         sale.setDiscountTotal(discountTotal);
         sale.setTaxTotal(taxTotal);
         sale.setTotal(total);
-        applyPayments(sale, req.payments(), total);
+        applyPayments(sale, invoice == null || total.signum() == 0 ? req.payments()
+                : List.of(new SaleDtos.PaymentRequest(PaymentMethod.CREDIT, total, null)), total);
         BigDecimal onCredit = sale.getPayments().stream().filter(p -> p.getMethod() == PaymentMethod.CREDIT)
                 .map(SalePayment::getAmount).reduce(Money.zero(), BigDecimal::add);
         if (onCredit.signum() > 0 && customer == null) {
             throw ApiException.badRequest("CREDIT_NEEDS_CUSTOMER", "Choose the customer before selling on credit");
         }
 
-        sale.setReceiptNumber(business.getReceiptPrefix() + "-" + String.format("%06d", business.getNextReceiptNumber()));
-        business.setNextReceiptNumber(business.getNextReceiptNumber() + 1);
+        if (invoice == null) {
+            sale.setReceiptNumber(business.getReceiptPrefix() + "-" + String.format("%06d", business.getNextReceiptNumber()));
+            business.setNextReceiptNumber(business.getNextReceiptNumber() + 1);
+        } else {
+            // Invoices and receipts share one column, so they need different prefixes.
+            sale.setReceiptNumber(db.nextNumber(me.businessId(), "INVOICE", business.getReceiptPrefix().equals("INV") ? "INVOICE" : "INV"));
+        }
         sales.saveAndFlush(sale);
 
         for (SaleItem item : sale.getItems()) {
-            inventory.applyMovement(locked.get(item.getProductId()), -item.getQuantity(), MovementType.SALE, null,
-                    sale.getId(), null);
+            Product p = locked.get(item.getProductId());
+            if (!p.isTrackStock()) continue;
+            inventory.applyMovement(p, branchId, -item.getQuantity(), MovementType.SALE,
+                    new InventoryService.Source(null, sale.getId(), null, null));
         }
         if (onCredit.signum() > 0) {
-            credit.recordCreditSale(customer.getId(), sale.getId(), sale.getReceiptNumber(), onCredit);
+            credit.recordCreditSale(customer.getId(), sale.getId(), sale.getReceiptNumber(), onCredit, invoice != null);
         }
+        postings.sale(sale.getId());
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("receiptNumber", sale.getReceiptNumber());
         details.put("total", total);
         details.put("items", sale.getItems().size());
         details.put("payments", sale.getPayments().stream().map(p -> p.getMethod() + " " + p.getAmount()).toList());
-        audit.record("SALE_COMPLETED", "SALE", sale.getId(), details);
+        audit.record(invoice == null ? "SALE_COMPLETED" : "INVOICE_ISSUED", "SALE", sale.getId(), details);
         return sale;
     }
 
@@ -248,7 +283,9 @@ public class SaleService {
         AuthUser me = CurrentUser.get();
         Business business = businessRepo.findByIdForUpdate(me.businessId())
                 .orElseThrow(() -> ApiException.notFound("Business"));
-        Sale sale = sales.lockById(saleId, me.businessId()).orElseThrow(() -> ApiException.notFound("Sale"));
+        Sale sale = sales.lockById(saleId, me.businessId())
+                .filter(s -> me.branchId() == null || me.branchId().equals(s.getBranchId()))
+                .orElseThrow(() -> ApiException.notFound("Sale"));
         if (req.method() == PaymentMethod.CREDIT && sale.getCustomer() == null) {
             throw ApiException.badRequest("CREDIT_NEEDS_CUSTOMER",
                     "Only a sale made to a known customer can be refunded to the customer's account")
@@ -303,7 +340,8 @@ public class SaleService {
             ri.setQuantity(r.quantity());
             ri.setAmount(amount);
             ri.setTaxAmount(tax);
-            ri.setRestocked(r.restock());
+            Product product = locked.get(item.getProductId());
+            ri.setRestocked(r.restock() && product != null && product.isTrackStock());
             refund.getItems().add(ri);
             total = total.add(amount);
             taxTotal = taxTotal.add(tax);
@@ -323,10 +361,12 @@ public class SaleService {
         }
         for (RefundItem ri : refund.getItems()) {
             if (ri.isRestocked()) {
-                inventory.applyMovement(locked.get(ri.getProductId()), ri.getQuantity(), MovementType.REFUND,
-                        "Returned on " + refund.getRefundNumber(), sale.getId(), refund.getId());
+                // Goods go back to the branch that sold them.
+                inventory.applyMovement(locked.get(ri.getProductId()), sale.getBranchId(), ri.getQuantity(), MovementType.REFUND,
+                        new InventoryService.Source("Returned on " + refund.getRefundNumber(), sale.getId(), refund.getId(), null));
             }
         }
+        postings.refund(refund.getId());
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("refundNumber", refund.getRefundNumber());
         details.put("receiptNumber", sale.getReceiptNumber());
@@ -344,15 +384,15 @@ public class SaleService {
     }
 
     @Transactional(readOnly = true)
-    public Page<Sale> search(String receipt, LocalDate from, LocalDate to, Long cashierId, Long customerId,
+    public Page<Sale> search(String receipt, SaleKind kind, LocalDate from, LocalDate to, Long cashierId, Long customerId,
                              SaleStatus status, PaymentMethod method, Pageable pageable) {
         AuthUser me = CurrentUser.get();
-        // Cashiers see only the sales they made.
-        Long effectiveCashier = me.role() == com.bms.security.Role.CASHIER ? me.userId() : cashierId;
+        // Without the right to see everyone's sales, people see only the sales they made.
+        Long effectiveCashier = me.can(Permission.SALES_VIEW_ALL) ? cashierId : me.userId();
         DateRange range = DateRange.of(from, to, businesses.zone(me.businessId()));
         String like = receipt == null || receipt.isBlank() ? null
                 : "%" + receipt.trim().toLowerCase(Locale.ROOT).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
-        return sales.search(me.businessId(), like, effectiveCashier, customerId, status, method,
+        return sales.search(me.businessId(), branches.filter(), kind, like, effectiveCashier, customerId, status, method,
                 range.fromOrMin(), range.toOrMax(), pageable);
     }
 
@@ -360,7 +400,9 @@ public class SaleService {
     public Sale getVisible(Long id) {
         AuthUser me = CurrentUser.get();
         Sale sale = sales.findByIdAndBusinessId(id, me.businessId()).orElseThrow(() -> ApiException.notFound("Sale"));
-        if (me.role() == com.bms.security.Role.CASHIER && !sale.getCashier().getId().equals(me.userId())) {
+        boolean mine = sale.getCashier().getId().equals(me.userId());
+        boolean otherBranch = me.branchId() != null && !me.branchId().equals(sale.getBranchId());
+        if (!mine && (otherBranch || !me.can(Permission.SALES_VIEW_ALL))) {
             throw ApiException.notFound("Sale");
         }
         return sale;

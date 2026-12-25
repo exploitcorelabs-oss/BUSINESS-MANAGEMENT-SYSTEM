@@ -1,6 +1,7 @@
 package com.bms.user;
 
 import com.bms.audit.AuditService;
+import com.bms.branch.BranchContext;
 import com.bms.business.BusinessRepository;
 import com.bms.common.ApiException;
 import com.bms.security.AuthUser;
@@ -20,8 +21,11 @@ public class UserService {
     private final BusinessRepository businesses;
     private final PasswordEncoder encoder;
     private final AuditService audit;
+    private final BranchContext branches;
 
-    public UserService(UserRepository users, BusinessRepository businesses, PasswordEncoder encoder, AuditService audit) {
+    public UserService(UserRepository users, BusinessRepository businesses, PasswordEncoder encoder, AuditService audit,
+                       BranchContext branches) {
+        this.branches = branches;
         this.users = users;
         this.businesses = businesses;
         this.encoder = encoder;
@@ -47,6 +51,8 @@ public class UserService {
         u.setRole(req.role());
         u.setActive(true);
         u.setPasswordHash(encoder.encode(req.password()));
+        setUsername(users, u, req.username());
+        setBranch(u, req.branchId());
         users.save(u);
         audit.record("USER_CREATED", "USER", u.getId(), Map.of("email", email, "role", req.role()));
         return u;
@@ -70,6 +76,9 @@ public class UserService {
         u.setFullName(req.fullName().trim());
         u.setRole(req.role());
         u.setActive(req.active());
+        setUsername(users, u, req.username());
+        if (!java.util.Objects.equals(u.getBranchId(), req.branchId())) change.put("branchId", req.branchId() == null ? "all" : req.branchId());
+        setBranch(u, req.branchId());
         if (!change.isEmpty()) {
             audit.record(change.containsKey("role") ? "USER_ROLE_CHANGED" : "USER_UPDATED", "USER", u.getId(), change);
         }
@@ -81,6 +90,30 @@ public class UserService {
         AuthUser me = CurrentUser.get();
         AppUser u = users.findInBusiness(id, me.businessId()).orElseThrow(() -> ApiException.notFound("User"));
         u.setPasswordHash(encoder.encode(req.password()));
+        u.setTokensValidFrom(java.time.Instant.now());
         audit.record("USER_PASSWORD_RESET", "USER", u.getId(), null);
+    }
+
+    /** For someone who lost both their phone and their recovery codes. */
+    @Transactional
+    public void resetTwoFactor(Long id) {
+        AppUser u = users.findInBusiness(id, CurrentUser.businessId()).orElseThrow(() -> ApiException.notFound("User"));
+        TwoFactorService.clear(u);
+        audit.record("TWO_FACTOR_RESET", "USER", u.getId(), null);
+    }
+
+    static void setUsername(UserRepository users, AppUser u, String username) {
+        String name = username == null || username.isBlank() ? null : username.trim();
+        if (name != null && !name.equalsIgnoreCase(u.getUsername()) && users.existsByUsernameIgnoreCase(name)) {
+            throw ApiException.conflict("USERNAME_TAKEN", "This user name is taken. Choose another one.");
+        }
+        u.setUsername(name);
+    }
+
+    private void setBranch(AppUser u, Long branchId) {
+        if (branchId != null && u.getRole() == Role.OWNER) {
+            throw ApiException.badRequest("OWNER_ALL_BRANCHES", "An owner always works in every branch");
+        }
+        u.setBranchId(branchId == null ? null : branches.exists(branchId, CurrentUser.businessId()));
     }
 }

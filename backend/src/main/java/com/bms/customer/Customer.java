@@ -20,6 +20,10 @@ public class Customer extends BaseTimestamps {
     private String phone;
     private String email;
     private String notes;
+    private String company;
+    private String address;
+    private String taxNumber;
+    private String segment;
     /** null: this customer cannot buy on credit. */
     private BigDecimal creditLimit;
     /** What the customer owes. Changed only by CreditService, together with a ledger entry. */

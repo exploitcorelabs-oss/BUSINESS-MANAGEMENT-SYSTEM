@@ -6,7 +6,9 @@ import jakarta.validation.constraints.*;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 public final class SaleDtos {
@@ -37,7 +39,7 @@ public final class SaleDtos {
 
     public record SaleSummary(Long id, String receiptNumber, Instant createdAt, Long cashierId, String cashierName,
                               Long customerId, String customerName, SaleStatus status, BigDecimal total,
-                              BigDecimal refundedTotal, List<PaymentMethod> paymentMethods) {}
+                              BigDecimal refundedTotal, List<PaymentMethod> paymentMethods, SaleKind kind) {}
 
     public record SaleItemResponse(Long id, int lineNo, Long productId, String productName, String barcode,
                                    BigDecimal unitPrice, int quantity, BigDecimal discountAmount, BigDecimal taxRate,
@@ -59,5 +61,6 @@ public final class SaleDtos {
                              BigDecimal amountPaid, BigDecimal amountTendered, BigDecimal changeDue,
                              BigDecimal refundedTotal, String note, List<SaleItemResponse> items,
                              List<PaymentResponse> payments, List<RefundResponse> refunds,
-                             BusinessDtos.BusinessResponse business) {}
+                             BusinessDtos.BusinessResponse business, SaleKind kind, LocalDate dueDate,
+                             Map<String, Object> branch, Map<String, Object> customer) {}
 }

@@ -19,10 +19,11 @@ public final class PurchasingDtos {
                                   @Email @Size(max = 254) String email,
                                   @Size(max = 300) String address,
                                   @Size(max = 500) String notes,
-                                  Boolean active) {}
+                                  Boolean active,
+                                  @Min(0) @Max(365) Integer paymentDays) {}
 
     public record Supplier(Long id, String name, String contactPerson, String phone, String email, String address,
-                           String notes, boolean active, long openOrders, Instant createdAt) {}
+                           String notes, boolean active, long openOrders, Instant createdAt, BigDecimal balance, int paymentDays) {}
 
     public record OrderLineRequest(@NotNull Long productId,
                                    @NotNull @Min(1) @Max(1_000_000) Integer quantity,
@@ -33,7 +34,8 @@ public final class PurchasingDtos {
                                      @Size(max = 500) String note,
                                      @NotEmpty @Size(max = 300) List<@Valid @NotNull OrderLineRequest> items) {}
 
-    public record ReceiveLineRequest(@NotNull Long itemId, @NotNull @Min(0) Integer quantity) {}
+    public record ReceiveLineRequest(@NotNull Long itemId, @NotNull @Min(0) Integer quantity,
+                                     @Size(max = 60) String batchNumber, LocalDate expiryDate) {}
 
     /** updateCostPrices: set each product's cost price to the cost on this order (on by default). */
     public record ReceiveRequest(@NotEmpty List<@Valid @NotNull ReceiveLineRequest> items,
@@ -47,7 +49,7 @@ public final class PurchasingDtos {
     public record Order(Long id, String poNumber, Long supplierId, String supplierName, String supplierPhone,
                         Status status, LocalDate expectedDate, String note, BigDecimal totalCost,
                         BigDecimal receivedCost, String createdByName, Instant createdAt, Instant updatedAt,
-                        List<OrderLine> items) {}
+                        List<OrderLine> items, Long branchId, String branchName) {}
 
     /**
      * A product worth reordering: it is at or below its low-stock level, or it will run out within the cover period

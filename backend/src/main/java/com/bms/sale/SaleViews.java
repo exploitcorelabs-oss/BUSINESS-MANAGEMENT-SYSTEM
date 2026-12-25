@@ -2,6 +2,7 @@ package com.bms.sale;
 
 import com.bms.business.BusinessDtos;
 import com.bms.business.BusinessService;
+import com.bms.common.Db;
 import com.bms.common.PageResponse;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Component;
@@ -17,9 +18,11 @@ public class SaleViews {
     private final RefundRepository refunds;
     private final SalePaymentRepository payments;
     private final BusinessService businesses;
+    private final Db db;
 
     public SaleViews(SaleService sales, RefundRepository refunds, SalePaymentRepository payments,
-                     BusinessService businesses) {
+                     BusinessService businesses, Db db) {
+        this.db = db;
         this.sales = sales;
         this.refunds = refunds;
         this.payments = payments;
@@ -42,7 +45,10 @@ public class SaleViews {
                 s.getCustomer() == null ? null : s.getCustomer().getName(), s.getStatus(), s.isPricesIncludeTax(),
                 s.getSubtotal(), s.getDiscountTotal(), s.getTaxTotal(), s.getTotal(), s.getAmountPaid(),
                 s.getAmountTendered(), s.getChangeDue(), s.getRefundedTotal(), s.getNote(), items, pays, refundViews,
-                BusinessDtos.BusinessResponse.from(businesses.get(s.getBusinessId())));
+                BusinessDtos.BusinessResponse.from(businesses.get(s.getBusinessId())), s.getKind(), s.getDueDate(),
+                db.one("select name, address, phone from branches where id = :id", Db.p("id", s.getBranchId()), IllegalStateException::new),
+                s.getCustomer() == null ? null : db.one("select name, company, address, phone, email, tax_number from customers where id = :id",
+                        Db.p("id", s.getCustomer().getId()), IllegalStateException::new));
     }
 
     @Transactional(readOnly = true)
@@ -74,6 +80,6 @@ public class SaleViews {
                 s.getCashier().getId(), s.getCashier().getFullName(),
                 s.getCustomer() == null ? null : s.getCustomer().getId(),
                 s.getCustomer() == null ? null : s.getCustomer().getName(), s.getStatus(), s.getTotal(),
-                s.getRefundedTotal(), methods.getOrDefault(s.getId(), List.of())));
+                s.getRefundedTotal(), methods.getOrDefault(s.getId(), List.of()), s.getKind()));
     }
 }

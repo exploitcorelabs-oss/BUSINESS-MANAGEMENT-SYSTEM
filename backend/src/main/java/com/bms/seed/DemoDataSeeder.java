@@ -2,6 +2,7 @@ package com.bms.seed;
 
 import com.bms.business.Business;
 import com.bms.business.BusinessRepository;
+import com.bms.business.BusinessSetup;
 import com.bms.customer.Customer;
 import com.bms.customer.CustomerRepository;
 import com.bms.inventory.InventoryDtos;
@@ -55,11 +56,13 @@ public class DemoDataSeeder implements ApplicationRunner {
     private final InventoryService inventory;
     private final SaleService saleService;
     private final PasswordEncoder encoder;
+    private final BusinessSetup setup;
     private final TransactionTemplate tx;
 
     public DemoDataSeeder(BusinessRepository businesses, UserRepository users, CustomerRepository customers,
                           ProductService productService, InventoryService inventory, SaleService saleService,
-                          PasswordEncoder encoder, TransactionTemplate tx) {
+                          PasswordEncoder encoder, BusinessSetup setup, TransactionTemplate tx) {
+        this.setup = setup;
         this.businesses = businesses;
         this.users = users;
         this.customers = customers;
@@ -101,7 +104,8 @@ public class DemoDataSeeder implements ApplicationRunner {
             b.setAddress("12 Market Street");
             b.setPhone("+1 555 0100");
             b.setReceiptFooter("Thank you for shopping with us!");
-            businesses.save(b);
+            b.setOnboardingCompleted(true);
+            setup.create(b);
             return new AppUser[]{
                     user(b, OWNER_EMAIL, "Olivia Owner", Role.OWNER),
                     user(b, MANAGER_EMAIL, "Mark Manager", Role.MANAGER),
@@ -124,7 +128,7 @@ public class DemoDataSeeder implements ApplicationRunner {
             return list;
         });
         tx.executeWithoutResult(status -> inventory.receive(new InventoryDtos.ReceiveRequest(
-                catalogue.get(0).getId(), 48, "Supplier delivery, invoice DEMO-001")));
+                catalogue.get(0).getId(), 48, "Supplier delivery, invoice DEMO-001", null, null)));
 
         Customer regular = tx.execute(status -> {
             Customer c = new Customer();
@@ -154,7 +158,8 @@ public class DemoDataSeeder implements ApplicationRunner {
     private Product product(String name, String barcode, String category, String price, String cost, int stock,
                             int threshold, String tax) {
         return productService.create(new ProductDtos.ProductRequest(name, barcode, category, new BigDecimal(price),
-                cost == null ? null : new BigDecimal(cost), stock, threshold, new BigDecimal(tax), null));
+                cost == null ? null : new BigDecimal(cost), stock, threshold, new BigDecimal(tax), null, null, null, null,
+                null, null));
     }
 
     private static SaleDtos.SaleItemRequest line(Product p, int qty) {
@@ -179,7 +184,8 @@ public class DemoDataSeeder implements ApplicationRunner {
     private BigDecimal pending;
 
     private static void actAs(AppUser u) {
-        AuthUser au = new AuthUser(u.getId(), u.getBusiness().getId(), u.getRole(), u.getEmail(), u.getFullName());
+        AuthUser au = new AuthUser(u.getId(), u.getBusiness().getId(), u.getRole(), u.getEmail(), u.getFullName(), u.getBranchId(),
+                u.getRole().defaultPermissions());
         Jwt jwt = Jwt.withTokenValue("seed").header("alg", "none").subject(String.valueOf(u.getId()))
                 .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(600)).build();
         SecurityContextHolder.getContext().setAuthentication(new AuthUserToken(au, jwt));

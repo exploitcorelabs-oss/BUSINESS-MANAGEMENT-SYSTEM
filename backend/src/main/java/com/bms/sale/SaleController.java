@@ -32,6 +32,7 @@ public class SaleController {
     @GetMapping
     public PageResponse<SaleDtos.SaleSummary> search(
             @RequestParam(required = false) String receipt,
+            @RequestParam(required = false) SaleKind kind,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(required = false) Long cashierId,
@@ -40,7 +41,7 @@ public class SaleController {
             @RequestParam(required = false) PaymentMethod paymentMethod,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "25") int size) {
-        var result = service.search(receipt, from, to, cashierId, customerId, status, paymentMethod,
+        var result = service.search(receipt, kind, from, to, cashierId, customerId, status, paymentMethod,
                 Pages.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id")));
         return views.summaries(result);
     }
@@ -52,7 +53,7 @@ public class SaleController {
 
     @PostMapping("/{id}/refunds")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyRole('OWNER','MANAGER')")
+    @PreAuthorize("hasAuthority('SALES_REFUND')")
     public SaleDtos.RefundResponse refund(@PathVariable Long id, @Valid @RequestBody SaleDtos.CreateRefundRequest req) {
         Refund refund = service.refund(id, req);
         return views.refund(refund.getId());

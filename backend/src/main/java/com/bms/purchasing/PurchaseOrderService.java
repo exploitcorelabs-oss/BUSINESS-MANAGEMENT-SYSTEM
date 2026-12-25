@@ -1,16 +1,22 @@
 package com.bms.purchasing;
 
+import com.bms.accounting.PostingService;
+import com.bms.accounting.SystemAccount;
 import com.bms.audit.AuditService;
+import com.bms.branch.BranchContext;
 import com.bms.business.BusinessService;
 import com.bms.common.ApiException;
+import com.bms.common.Db;
 import com.bms.common.Money;
 import com.bms.common.PageResponse;
 import com.bms.inventory.InventoryService;
 import com.bms.inventory.MovementType;
+import com.bms.inventory.StockMovement;
 import com.bms.product.Product;
 import com.bms.product.ProductRepository;
 import com.bms.security.AuthUser;
 import com.bms.security.CurrentUser;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -41,9 +47,18 @@ public class PurchaseOrderService {
     private final InventoryService inventory;
     private final BusinessService businesses;
     private final AuditService audit;
+    private final BranchContext branches;
+    private final PostingService postings;
+    private final Db db;
+    private final ObjectMapper mapper;
 
     public PurchaseOrderService(NamedParameterJdbcTemplate jdbc, ProductRepository products, InventoryService inventory,
-                                BusinessService businesses, AuditService audit) {
+                                BusinessService businesses, AuditService audit, BranchContext branches,
+                                PostingService postings, Db db, ObjectMapper mapper) {
+        this.branches = branches;
+        this.postings = postings;
+        this.db = db;
+        this.mapper = mapper;
         this.jdbc = jdbc;
         this.products = products;
         this.inventory = inventory;
@@ -71,6 +86,8 @@ public class PurchaseOrderService {
             Product p = found.get(l.productId());
             if (p == null) throw ApiException.badRequest("UNKNOWN_PRODUCT", "A product on the order was not found")
                     .withKey("error.UNKNOWN_PRODUCT_ORDER");
+            if (!p.isTrackStock()) throw ApiException.badRequest("NOT_STOCKED", "\"" + p.getName()
+                    + "\" is a service, so it has no stock").withArgs(p.getName());
             if (!p.isActive()) throw ApiException.badRequest("PRODUCT_ARCHIVED", "\"" + p.getName() + "\" is archived")
                     .withKey("error.PRODUCT_ARCHIVED_ORDER").withArgs(p.getName());
             total = total.add(Money.round(l.unitCost().multiply(BigDecimal.valueOf(l.quantity()))));
@@ -81,10 +98,10 @@ public class PurchaseOrderService {
         String number = "PO-" + String.format("%06d", seq);
         Long id = jdbc.queryForObject("""
                 insert into purchase_orders (business_id, po_number, supplier_id, status, expected_date, note,
-                                             total_cost, created_by)
-                values (:bid, :number, :sid, 'ORDERED', :expected, :note, :total, :uid) returning id
+                                             total_cost, created_by, branch_id)
+                values (:bid, :number, :sid, 'ORDERED', :expected, :note, :total, :uid, :branch) returning id
                 """, new MapSqlParameterSource("bid", me.businessId()).addValue("number", number)
-                .addValue("sid", req.supplierId())
+                .addValue("sid", req.supplierId()).addValue("branch", branches.current())
                 .addValue("expected", req.expectedDate() == null ? null : Date.valueOf(req.expectedDate()))
                 .addValue("note", blank(req.note())).addValue("total", total).addValue("uid", me.userId()), Long.class);
         for (PurchasingDtos.OrderLineRequest l : req.items()) {
@@ -116,7 +133,9 @@ public class PurchaseOrderService {
         String supplierName = (String) supplier(((Number) po.get("supplier_id")).longValue()).get("name");
         Map<Long, PurchasingDtos.OrderLine> lines = lines(id).stream()
                 .collect(Collectors.toMap(PurchasingDtos.OrderLine::id, Function.identity()));
+        Long branchId = ((Number) po.get("branch_id")).longValue();
         Map<Long, Integer> qty = new LinkedHashMap<>();
+        Map<Long, InventoryService.Batch> batches = new HashMap<>();
         for (PurchasingDtos.ReceiveLineRequest r : req.items()) {
             if (r.quantity() == 0) continue;
             PurchasingDtos.OrderLine line = lines.get(r.itemId());
@@ -131,6 +150,7 @@ public class PurchaseOrderService {
                         .withArgs(String.valueOf(remaining), line.productName());
             }
             qty.put(r.itemId(), r.quantity());
+            batches.put(r.itemId(), new InventoryService.Batch(blank(r.batchNumber()), r.expiryDate(), r.quantity()));
         }
         if (qty.isEmpty()) throw ApiException.badRequest("NOTHING_TO_RECEIVE", "Enter a quantity for at least one item");
 
@@ -138,24 +158,35 @@ public class PurchaseOrderService {
         Set<Long> productIds = qty.keySet().stream().map(i -> lines.get(i).productId()).collect(Collectors.toSet());
         Map<Long, Product> locked = products.lockAll(CurrentUser.businessId(), productIds).stream()
                 .collect(Collectors.toMap(Product::getId, Function.identity()));
+        String receiptNumber = db.nextNumber(CurrentUser.businessId(), "GOODS_RECEIPT", "GRN");
         List<Map<String, Object>> received = new ArrayList<>();
+        BigDecimal receivedCost = Money.zero();
         for (Map.Entry<Long, Integer> e : qty.entrySet()) {
             PurchasingDtos.OrderLine line = lines.get(e.getKey());
             Product p = locked.get(line.productId());
-            inventory.applyMovement(p, e.getValue(), MovementType.RECEIVE,
-                    "Received on " + number + " from " + supplierName, null, null);
+            StockMovement m = inventory.applyMovement(p, branchId, e.getValue(), MovementType.RECEIVE,
+                    InventoryService.Source.of("Received on " + number + " from " + supplierName)).movement();
+            inventory.addBatch(p.getId(), branchId, batches.get(e.getKey()));
+            postings.movement(m.getId(), SystemAccount.GOODS_NOT_BILLED, line.unitCost());
+            receivedCost = receivedCost.add(Money.round(line.unitCost().multiply(BigDecimal.valueOf(e.getValue()))));
             Map<String, Object> r = new LinkedHashMap<>();
             r.put("product", line.productName());
             r.put("quantity", e.getValue());
+            r.put("unitCost", line.unitCost());
             if (updateCost && (p.getCostPrice() == null || p.getCostPrice().compareTo(line.unitCost()) != 0)) {
                 r.put("costBefore", p.getCostPrice());
                 r.put("costAfter", line.unitCost());
-                p.setCostPrice(line.unitCost());
+                inventory.changeCost(p, line.unitCost());
             }
             received.add(r);
             jdbc.update("update purchase_order_items set quantity_received = quantity_received + :q where id = :id",
                     new MapSqlParameterSource("q", e.getValue()).addValue("id", e.getKey()));
         }
+        db.insert("""
+                insert into goods_receipts (business_id, receipt_number, purchase_order_id, supplier_id, branch_id, total_cost, items, user_id)
+                values (:bid, :number, :po, :supplier, :branch, :total, :items, :uid)
+                """, Db.p("bid", CurrentUser.businessId(), "number", receiptNumber, "po", id, "supplier", po.get("supplier_id"),
+                "branch", branchId, "total", receivedCost, "items", json(received), "uid", CurrentUser.get().userId()));
         Integer open = jdbc.queryForObject("""
                 select count(*) from purchase_order_items where purchase_order_id = :id and quantity_received < quantity_ordered
                 """, new MapSqlParameterSource("id", id), Integer.class);
@@ -163,7 +194,7 @@ public class PurchaseOrderService {
         jdbc.update("update purchase_orders set status = :s, updated_at = now() where id = :id",
                 new MapSqlParameterSource("s", newStatus).addValue("id", id));
         audit.record("PURCHASE_ORDER_RECEIVED", "PURCHASE_ORDER", id,
-                Map.of("poNumber", number, "status", newStatus, "items", received));
+                Map.of("poNumber", number, "receiptNumber", receiptNumber, "status", newStatus, "items", received));
         return get(id);
     }
 
@@ -186,7 +217,8 @@ public class PurchaseOrderService {
 
     @Transactional(readOnly = true)
     public PurchasingDtos.Order get(Long id) {
-        List<PurchasingDtos.Order> l = orders(" and o.id = :id", new MapSqlParameterSource("id", id), true);
+        List<PurchasingDtos.Order> l = orders(" and o.id = :id and (cast(:branch as bigint) is null or o.branch_id = :branch)",
+                new MapSqlParameterSource("id", id).addValue("branch", CurrentUser.get().branchId()), true);
         if (l.isEmpty()) throw ApiException.notFound("Purchase order");
         return l.get(0);
     }
@@ -196,9 +228,10 @@ public class PurchaseOrderService {
         int safeSize = Math.min(Math.max(size, 1), 100);
         int safePage = Math.max(page, 0);
         MapSqlParameterSource p = new MapSqlParameterSource("status", status == null ? null : status.name())
-                .addValue("sid", supplierId).addValue("bid", CurrentUser.businessId());
+                .addValue("sid", supplierId).addValue("bid", CurrentUser.businessId()).addValue("branch", branches.filter());
         String where = " and (cast(:status as varchar) is null or o.status = :status)"
-                + " and (cast(:sid as bigint) is null or o.supplier_id = :sid)";
+                + " and (cast(:sid as bigint) is null or o.supplier_id = :sid)"
+                + " and (cast(:branch as bigint) is null or o.branch_id = :branch)";
         Long total = jdbc.queryForObject("select count(*) from purchase_orders o where o.business_id = :bid" + where,
                 p, Long.class);
         p.addValue("limit", safeSize).addValue("offset", safePage * safeSize);
@@ -241,7 +274,7 @@ public class PurchaseOrderService {
                 left join sold on sold.product_id = p.id
                 left join on_order on on_order.product_id = p.id
                 left join last_cost on last_cost.product_id = p.id
-                where p.business_id = :bid and p.active
+                where p.business_id = :bid and p.active and p.track_stock
                 order by p.name
                 """, new MapSqlParameterSource("bid", bid).addValue("since", Timestamp.from(since)), (ResultSet rs) -> {
             int stock = rs.getInt("stock_quantity");
@@ -278,8 +311,10 @@ public class PurchaseOrderService {
 
     private Map<String, Object> lockOrder(Long id) {
         try {
-            return jdbc.queryForMap("select * from purchase_orders where id = :id and business_id = :bid for update",
-                    new MapSqlParameterSource("id", id).addValue("bid", CurrentUser.businessId()));
+            return jdbc.queryForMap("select * from purchase_orders where id = :id and business_id = :bid"
+                            + " and (cast(:branch as bigint) is null or branch_id = :branch) for update",
+                    new MapSqlParameterSource("id", id).addValue("bid", CurrentUser.businessId())
+                            .addValue("branch", CurrentUser.get().branchId()));
         } catch (EmptyResultDataAccessException e) {
             throw ApiException.notFound("Purchase order");
         }
@@ -299,10 +334,11 @@ public class PurchaseOrderService {
     private List<PurchasingDtos.Order> orders(String where, MapSqlParameterSource p, boolean withLines) {
         p.addValue("bid", CurrentUser.businessId());
         return jdbc.query("""
-                select o.*, s.name as supplier_name, s.phone as supplier_phone, u.full_name as created_by_name,
+                select o.*, s.name as supplier_name, s.phone as supplier_phone, u.full_name as created_by_name, b.name as branch_name,
                        (select coalesce(sum(i.unit_cost * i.quantity_received), 0) from purchase_order_items i
                         where i.purchase_order_id = o.id) as received_cost
                 from purchase_orders o join suppliers s on s.id = o.supplier_id join users u on u.id = o.created_by
+                join branches b on b.id = o.branch_id
                 where o.business_id = :bid
                 """ + where, p, (rs, n) -> map(rs, withLines));
     }
@@ -315,7 +351,16 @@ public class PurchaseOrderService {
                 rs.getDate("expected_date") == null ? null : rs.getDate("expected_date").toLocalDate(),
                 rs.getString("note"), rs.getBigDecimal("total_cost"), Money.round(rs.getBigDecimal("received_cost")),
                 rs.getString("created_by_name"), rs.getTimestamp("created_at").toInstant(),
-                rs.getTimestamp("updated_at").toInstant(), withLines ? lines(id) : List.of());
+                rs.getTimestamp("updated_at").toInstant(), withLines ? lines(id) : List.of(),
+                rs.getLong("branch_id"), rs.getString("branch_name"));
+    }
+
+    private String json(Object value) {
+        try {
+            return mapper.writeValueAsString(value);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static String blank(String s) {

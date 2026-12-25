@@ -2,7 +2,6 @@ package com.bms.product;
 
 import com.bms.common.PageResponse;
 import com.bms.common.Pages;
-import com.bms.security.CurrentUser;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
@@ -10,13 +9,16 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/products")
 public class ProductController {
     private final ProductService service;
+    private final ProductViews views;
 
-    public ProductController(ProductService service) {
+    public ProductController(ProductService service, ProductViews views) {
+        this.views = views;
         this.service = service;
     }
 
@@ -25,6 +27,7 @@ public class ProductController {
                                                             @RequestParam(required = false) String category,
                                                             @RequestParam(defaultValue = "active") String status,
                                                             @RequestParam(defaultValue = "false") boolean lowStock,
+                                                            @RequestParam(required = false) Long familyId,
                                                             @RequestParam(defaultValue = "0") int page,
                                                             @RequestParam(defaultValue = "25") int size,
                                                             @RequestParam(defaultValue = "name") String sort) {
@@ -33,9 +36,7 @@ public class ProductController {
             case "recent" -> Sort.by(Sort.Direction.DESC, "updatedAt");
             default -> Sort.by("name", "id");
         };
-        boolean cost = CurrentUser.get().isManagerOrOwner();
-        return PageResponse.of(service.search(q, category, status, lowStock, Pages.of(page, size, order)),
-                p -> ProductDtos.ProductResponse.from(p, cost));
+        return views.page(service.search(q, category, status, lowStock, familyId, Pages.of(page, size, order)));
     }
 
     @GetMapping("/categories")
@@ -45,36 +46,56 @@ public class ProductController {
 
     @GetMapping("/barcode/{barcode}")
     public ProductDtos.ProductResponse byBarcode(@PathVariable String barcode) {
-        return ProductDtos.ProductResponse.from(service.byBarcode(barcode), CurrentUser.get().isManagerOrOwner());
+        return views.one(service.byBarcode(barcode));
     }
 
     @GetMapping("/{id}")
     public ProductDtos.ProductResponse get(@PathVariable Long id) {
-        return ProductDtos.ProductResponse.from(service.get(id), CurrentUser.get().isManagerOrOwner());
+        return views.one(service.get(id));
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyRole('OWNER','MANAGER')")
+    @PreAuthorize("hasAuthority('PRODUCTS_MANAGE')")
     public ProductDtos.ProductResponse create(@Valid @RequestBody ProductDtos.ProductRequest req) {
-        return ProductDtos.ProductResponse.from(service.create(req), true);
+        return views.one(service.create(req));
+    }
+
+    @PostMapping("/variants")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PRODUCTS_MANAGE')")
+    public List<ProductDtos.ProductResponse> createVariants(@Valid @RequestBody ProductDtos.VariantsRequest req) {
+        return views.all(service.createVariants(req));
+    }
+
+    /** Adds many products at once, all or none. */
+    @PostMapping("/import")
+    @PreAuthorize("hasAuthority('PRODUCTS_MANAGE')")
+    public Map<String, Object> importProducts(@Valid @RequestBody ProductDtos.ImportRequest req) {
+        return Map.of("created", service.importAll(req));
+    }
+
+    /** Stock of one product in every branch. */
+    @GetMapping("/{id}/stock")
+    public List<Map<String, Object>> stock(@PathVariable Long id) {
+        return service.stockByBranch(id);
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('OWNER','MANAGER')")
+    @PreAuthorize("hasAuthority('PRODUCTS_MANAGE')")
     public ProductDtos.ProductResponse update(@PathVariable Long id, @Valid @RequestBody ProductDtos.ProductRequest req) {
-        return ProductDtos.ProductResponse.from(service.update(id, req), true);
+        return views.one(service.update(id, req));
     }
 
     @PostMapping("/{id}/archive")
-    @PreAuthorize("hasAnyRole('OWNER','MANAGER')")
+    @PreAuthorize("hasAuthority('PRODUCTS_MANAGE')")
     public ProductDtos.ProductResponse archive(@PathVariable Long id) {
-        return ProductDtos.ProductResponse.from(service.setActive(id, false), true);
+        return views.one(service.setActive(id, false));
     }
 
     @PostMapping("/{id}/restore")
-    @PreAuthorize("hasAnyRole('OWNER','MANAGER')")
+    @PreAuthorize("hasAuthority('PRODUCTS_MANAGE')")
     public ProductDtos.ProductResponse restore(@PathVariable Long id) {
-        return ProductDtos.ProductResponse.from(service.setActive(id, true), true);
+        return views.one(service.setActive(id, true));
     }
 }

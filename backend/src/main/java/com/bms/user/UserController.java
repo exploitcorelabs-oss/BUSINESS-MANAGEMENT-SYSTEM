@@ -38,4 +38,10 @@ public class UserController {
     public void resetPassword(@PathVariable Long id, @Valid @RequestBody UserDtos.ResetPasswordRequest req) {
         service.resetPassword(id, req);
     }
+
+    @PostMapping("/{id}/reset-2fa")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resetTwoFactor(@PathVariable Long id) {
+        service.resetTwoFactor(id);
+    }
 }

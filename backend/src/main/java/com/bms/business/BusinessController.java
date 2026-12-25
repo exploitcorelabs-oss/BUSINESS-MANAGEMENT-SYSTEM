@@ -23,4 +23,24 @@ public class BusinessController {
     public BusinessDtos.BusinessResponse update(@Valid @RequestBody BusinessDtos.UpdateBusinessRequest req) {
         return BusinessDtos.BusinessResponse.from(service.update(req));
     }
+
+    /** Switches parts of the system on or off. */
+    @PutMapping("/modules")
+    @PreAuthorize("hasRole('OWNER')")
+    public BusinessDtos.BusinessResponse modules(@Valid @RequestBody BusinessDtos.ModulesRequest req) {
+        return BusinessDtos.BusinessResponse.from(service.setModules(req.modules()));
+    }
+
+    @PutMapping("/logo")
+    @PreAuthorize("hasRole('OWNER')")
+    public BusinessDtos.BusinessResponse logo(@Valid @RequestBody BusinessDtos.LogoRequest req) {
+        return BusinessDtos.BusinessResponse.from(service.setLogo(req.logo()));
+    }
+
+    /** Marks the setup steps as finished, so the owner lands on the dashboard from now on. */
+    @PutMapping("/onboarding-completed")
+    @PreAuthorize("hasRole('OWNER')")
+    public BusinessDtos.BusinessResponse completeOnboarding() {
+        return BusinessDtos.BusinessResponse.from(service.completeOnboarding());
+    }
 }

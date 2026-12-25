@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 @Entity
@@ -24,6 +25,9 @@ public class StockMovement {
     private Long userId;
     private Long saleId;
     private Long refundId;
+    private Long branchId;
+    /** The product's cost price when the stock moved. */
+    private BigDecimal unitCost;
     @Column(updatable = false)
     private Instant createdAt;
 

@@ -8,13 +8,17 @@ import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Component;
 
+import java.time.temporal.ChronoUnit;
+
 /** Turns a valid token into the current user, checking the account still exists and is active. */
 @Component
 public class UserJwtConverter implements Converter<Jwt, AbstractAuthenticationToken> {
     private final UserRepository users;
+    private final PermissionService permissions;
 
-    public UserJwtConverter(UserRepository users) {
+    public UserJwtConverter(UserRepository users, PermissionService permissions) {
         this.users = users;
+        this.permissions = permissions;
     }
 
     @Override
@@ -28,8 +32,14 @@ public class UserJwtConverter implements Converter<Jwt, AbstractAuthenticationTo
         AppUser user = users.findById(userId)
                 .filter(AppUser::isActive)
                 .orElseThrow(() -> new DisabledException("Account is not active"));
-        AuthUser authUser = new AuthUser(user.getId(), user.getBusiness().getId(), user.getRole(),
-                user.getEmail(), user.getFullName());
+        // A password change signs every other device out. Token times are whole seconds.
+        if (user.getTokensValidFrom() != null && (jwt.getIssuedAt() == null
+                || jwt.getIssuedAt().isBefore(user.getTokensValidFrom().truncatedTo(ChronoUnit.SECONDS)))) {
+            throw new DisabledException("Token was issued before the password changed");
+        }
+        Long businessId = user.getBusiness().getId();
+        AuthUser authUser = new AuthUser(user.getId(), businessId, user.getRole(), user.getEmail(),
+                user.getFullName(), user.getBranchId(), permissions.of(businessId, user.getRole()));
         return new AuthUserToken(authUser, jwt);
     }
 }

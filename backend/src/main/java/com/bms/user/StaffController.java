@@ -10,7 +10,7 @@ import java.util.List;
 
 /** Names of the business's staff, for filters such as "sales by cashier". No emails or other account details. */
 @RestController
-@PreAuthorize("hasAnyRole('OWNER','MANAGER')")
+@PreAuthorize("hasAnyAuthority('SALES_VIEW_ALL', 'REPORTS', 'SHIFTS_MANAGE', 'AUDIT', 'HR')")
 public class StaffController {
     private final UserRepository users;
 
