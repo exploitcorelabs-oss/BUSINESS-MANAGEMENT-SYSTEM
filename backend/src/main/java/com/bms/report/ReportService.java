@@ -1,5 +1,6 @@
 package com.bms.report;
 
+import com.bms.branch.BranchContext;
 import com.bms.business.Business;
 import com.bms.business.BusinessService;
 import com.bms.common.DateRange;
@@ -29,12 +30,15 @@ public class ReportService {
     private final NamedParameterJdbcTemplate jdbc;
     private final BusinessService businesses;
     private final MessageSource messages;
+    private final BranchContext branches;
 
     private static final String PROFIT_NOTE = "Estimate only. Uses the cost price recorded on each item at the time of sale, "
             + "excludes tax, and leaves out items sold without a cost price. Refunded quantities are removed from the "
             + "sales they belong to.";
 
-    public ReportService(NamedParameterJdbcTemplate jdbc, BusinessService businesses, MessageSource messages) {
+    public ReportService(NamedParameterJdbcTemplate jdbc, BusinessService businesses, MessageSource messages,
+                         BranchContext branches) {
+        this.branches = branches;
         this.jdbc = jdbc;
         this.businesses = businesses;
         this.messages = messages;
@@ -49,7 +53,8 @@ public class ReportService {
                 .addValue("bid", b.getId())
                 .addValue("from", Timestamp.from(range.fromOrMin()))
                 .addValue("to", Timestamp.from(range.toOrMax()))
-                .addValue("tz", b.getTimezone());
+                .addValue("tz", b.getTimezone())
+                .addValue("branch", branches.filter());
         return new Ctx(b, params);
     }
 
@@ -58,21 +63,24 @@ public class ReportService {
         Map<String, Object> s = jdbc.queryForMap("""
                 select count(*) as cnt, coalesce(sum(subtotal),0) as subtotal, coalesce(sum(discount_total),0) as discount,
                        coalesce(sum(tax_total),0) as tax, coalesce(sum(total),0) as total
-                from sales where business_id = :bid and created_at >= :from and created_at < :to
+                from sales where business_id = :bid and (cast(:branch as bigint) is null or branch_id = :branch)
+                  and created_at >= :from and created_at < :to
                 """, c.params());
         Map<String, Object> r = jdbc.queryForMap("""
                 select count(*) as cnt, coalesce(sum(total),0) as total, coalesce(sum(tax_total),0) as tax
-                from refunds where business_id = :bid and created_at >= :from and created_at < :to
+                from refunds where business_id = :bid and (cast(:branch as bigint) is null or (select x.branch_id from sales x where x.id = sale_id) = :branch)
+                  and created_at >= :from and created_at < :to
                 """, c.params());
         List<ReportDtos.MethodTotal> payments = methodTotals("""
                 select p.method, count(*) as cnt, coalesce(sum(p.amount),0) as amount
                 from sale_payments p join sales s on s.id = p.sale_id
-                where s.business_id = :bid and s.created_at >= :from and s.created_at < :to
+                where s.business_id = :bid and (cast(:branch as bigint) is null or s.branch_id = :branch) and s.created_at >= :from and s.created_at < :to
                 group by p.method
                 """, c.params());
         List<ReportDtos.MethodTotal> refunds = methodTotals("""
                 select method, count(*) as cnt, coalesce(sum(total),0) as amount
-                from refunds where business_id = :bid and created_at >= :from and created_at < :to
+                from refunds where business_id = :bid and (cast(:branch as bigint) is null or (select x.branch_id from sales x where x.id = sale_id) = :branch)
+                  and created_at >= :from and created_at < :to
                 group by method
                 """, c.params());
         List<ReportDtos.MethodTotal> net = new ArrayList<>();
@@ -90,10 +98,10 @@ public class ReportService {
                   coalesce(sum(case when i.cost_price is null then
                       (i.line_total - i.tax_amount) * (i.quantity - i.refunded_quantity) / i.quantity end), 0) as without_cost
                 from sale_items i join sales s on s.id = i.sale_id
-                where s.business_id = :bid and s.created_at >= :from and s.created_at < :to
+                where s.business_id = :bid and (cast(:branch as bigint) is null or s.branch_id = :branch) and s.created_at >= :from and s.created_at < :to
                 """, c.params());
         Long lowStock = jdbc.queryForObject("""
-                select count(*) from products where business_id = :bid and active and stock_quantity <= low_stock_threshold
+                select count(*) from products where business_id = :bid and active and track_stock and stock_quantity <= low_stock_threshold
                 """, c.params(), Long.class);
 
         // Expenses are counted by their own date, in the business's calendar.
@@ -102,7 +110,7 @@ public class ReportService {
                 .addValue("toDate", to == null ? null : java.sql.Date.valueOf(to));
         List<ReportDtos.ExpenseCategory> expenses = jdbc.query("""
                 select category, sum(amount) as amount from expenses
-                where business_id = :bid and not voided
+                where business_id = :bid and not voided and (cast(:branch as bigint) is null or branch_id = :branch)
                   and (cast(:fromDate as date) is null or expense_date >= :fromDate)
                   and (cast(:toDate as date) is null or expense_date <= :toDate)
                 group by category order by sum(amount) desc
@@ -136,12 +144,13 @@ public class ReportService {
                 with sold as (
                     select i.product_id, sum(i.quantity) as qty, sum(i.line_total) as amount
                     from sale_items i join sales s on s.id = i.sale_id
-                    where s.business_id = :bid and s.created_at >= :from and s.created_at < :to
+                    where s.business_id = :bid and (cast(:branch as bigint) is null or s.branch_id = :branch) and s.created_at >= :from and s.created_at < :to
                     group by i.product_id
                 ), returned as (
                     select ri.product_id, sum(ri.quantity) as qty, sum(ri.amount) as amount
                     from refund_items ri join refunds r on r.id = ri.refund_id
-                    where r.business_id = :bid and r.created_at >= :from and r.created_at < :to
+                    where r.business_id = :bid and (cast(:branch as bigint) is null or (select x.branch_id from sales x where x.id = r.sale_id) = :branch)
+                      and r.created_at >= :from and r.created_at < :to
                     group by ri.product_id
                 )
                 select p.id, p.name, p.barcode, p.category,
@@ -166,7 +175,8 @@ public class ReportService {
         Map<LocalDate, ReportDtos.DailyTotal> byDay = new TreeMap<>();
         jdbc.query("""
                 select (created_at at time zone :tz)::date as day, count(*) as cnt, sum(total) as total
-                from sales where business_id = :bid and created_at >= :from and created_at < :to
+                from sales where business_id = :bid and (cast(:branch as bigint) is null or branch_id = :branch)
+                  and created_at >= :from and created_at < :to
                 group by 1
                 """, c.params(), rs -> {
             LocalDate day = rs.getObject("day", LocalDate.class);
@@ -174,7 +184,8 @@ public class ReportService {
         });
         jdbc.query("""
                 select (created_at at time zone :tz)::date as day, sum(total) as total
-                from refunds where business_id = :bid and created_at >= :from and created_at < :to
+                from refunds where business_id = :bid and (cast(:branch as bigint) is null or (select x.branch_id from sales x where x.id = sale_id) = :branch)
+                  and created_at >= :from and created_at < :to
                 group by 1
                 """, c.params(), rs -> {
             LocalDate day = rs.getObject("day", LocalDate.class);
@@ -187,11 +198,14 @@ public class ReportService {
     public List<ReportDtos.StockRow> stock(boolean lowOnly) {
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("bid", CurrentUser.businessId())
-                .addValue("lowOnly", lowOnly);
+                .addValue("lowOnly", lowOnly).addValue("branch", branches.filter());
         return jdbc.query("""
-                select id, name, barcode, category, stock_quantity, low_stock_threshold, selling_price, cost_price
-                from products
-                where business_id = :bid and active and (:lowOnly = false or stock_quantity <= low_stock_threshold)
+                select * from (
+                    select p.id, p.name, p.barcode, p.category, p.low_stock_threshold, p.selling_price, p.cost_price,
+                           case when cast(:branch as bigint) is null then p.stock_quantity
+                                else coalesce((select quantity from branch_stock where branch_id = :branch and product_id = p.id), 0) end as stock_quantity
+                    from products p where p.business_id = :bid and p.active and p.track_stock) x
+                where :lowOnly = false or stock_quantity <= low_stock_threshold
                 order by (stock_quantity <= low_stock_threshold) desc, name
                 """, params, (rs, i) -> {
             int qty = rs.getInt("stock_quantity");

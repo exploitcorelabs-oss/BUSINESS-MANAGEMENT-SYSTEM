@@ -106,6 +106,13 @@ public class CustomerController {
         return credit.receivePayment(id, req);
     }
 
+    @PostMapping("/{id}/opening-balance")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('CUSTOMERS_MANAGE')")
+    public CreditDtos.LedgerEntry openingBalance(@PathVariable Long id, @Valid @RequestBody CreditDtos.OpeningBalanceRequest req) {
+        return credit.openingBalance(id, req.amount());
+    }
+
     private Customer find(Long id) {
         return customers.findByIdAndBusinessId(id, CurrentUser.businessId())
                 .orElseThrow(() -> ApiException.notFound("Customer"));

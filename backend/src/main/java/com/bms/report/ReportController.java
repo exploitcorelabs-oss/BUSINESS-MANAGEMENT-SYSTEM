@@ -19,7 +19,10 @@ import java.util.List;
 public class ReportController {
     private final ReportService reports;
 
-    public ReportController(ReportService reports) {
+    private final ReportRunner runner;
+
+    public ReportController(ReportService reports, ReportRunner runner) {
+        this.runner = runner;
         this.reports = reports;
     }
 
@@ -44,6 +47,18 @@ public class ReportController {
     @GetMapping("/stock")
     public List<ReportDtos.StockRow> stock(@RequestParam(defaultValue = "false") boolean lowOnly) {
         return reports.stock(lowOnly);
+    }
+
+    /** Reports this user may run, by key. */
+    @GetMapping("/run")
+    public List<String> available() {
+        return runner.available();
+    }
+
+    @GetMapping("/run/{key}")
+    public ReportRunner.Report run(@PathVariable String key, @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                   @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return runner.run(key, from, to);
     }
 
     @GetMapping("/{report}/csv")

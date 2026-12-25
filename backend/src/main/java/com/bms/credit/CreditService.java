@@ -138,6 +138,21 @@ public class CreditService {
         return entry;
     }
 
+    /** What a customer already owed when the business started using the system. Allowed once, before anything else. */
+    @Transactional
+    public CreditDtos.LedgerEntry openingBalance(Long customerId, BigDecimal amount) {
+        Account acc = lock(customerId);
+        if (!entries(customerId, 1).isEmpty()) {
+            throw ApiException.conflict("HAS_HISTORY", "An opening balance can only be entered before the first transaction");
+        }
+        BigDecimal value = Money.round(amount);
+        post(acc, CreditDtos.LedgerType.OPENING, value, null, null, null, null, null);
+        CreditDtos.LedgerEntry entry = entries(customerId, 1).get(0);
+        postings.customerOpening(entry.id(), branches.current());
+        audit.record("OPENING_BALANCE", "CUSTOMER", acc.id(), Map.of("customer", acc.name(), "amount", value));
+        return entry;
+    }
+
     @Transactional(readOnly = true)
     public CreditDtos.Statement statement(Long customerId) {
         Map<String, Object> c;

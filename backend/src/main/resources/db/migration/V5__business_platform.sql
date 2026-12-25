@@ -389,6 +389,57 @@ CREATE TABLE supplier_ledger (
 );
 CREATE INDEX ix_supplier_ledger ON supplier_ledger (business_id, supplier_id, created_at, id);
 
+-- What is still unpaid, invoice by invoice. A refund to the account lowers its own sale; payments settle the oldest
+-- debts first.
+CREATE VIEW open_receivables AS
+WITH debts AS (
+    SELECT business_id, customer_id, sale_id, min(id) AS ledger_id, min(created_at) AS created_at, sum(amount) AS amount
+    FROM customer_ledger WHERE type IN ('CREDIT_SALE', 'REFUND', 'OPENING') GROUP BY business_id, customer_id, sale_id
+), credits AS (
+    SELECT customer_id, sum(amount) AS amount FROM (
+        SELECT customer_id, -amount AS amount FROM customer_ledger WHERE type = 'PAYMENT'
+        UNION ALL SELECT customer_id, -amount FROM debts WHERE amount < 0) c GROUP BY customer_id
+), running AS (
+    SELECT d.*, sum(amount) OVER (PARTITION BY customer_id ORDER BY created_at, ledger_id) AS up_to_here FROM debts d WHERE amount > 0
+)
+SELECT r.business_id, r.customer_id, r.sale_id, r.ledger_id, r.created_at, r.amount,
+       LEAST(r.amount, GREATEST(r.up_to_here - COALESCE(c.amount, 0), 0)) AS open_amount
+FROM running r LEFT JOIN credits c ON c.customer_id = r.customer_id;
+
+-- Every line sold (positive, on the day of the sale) and returned (negative, on the day of the refund). Reports add
+-- these up, so returns always count in the period they happened in.
+CREATE VIEW sale_lines AS
+SELECT s.business_id, s.branch_id, s.id AS sale_id, s.cashier_id, s.customer_id, s.created_at, i.product_id, i.category,
+       i.tax_rate, i.quantity, i.line_total AS amount, i.tax_amount, i.quantity * COALESCE(i.cost_price, 0) AS cost, FALSE AS returned
+FROM sale_items i JOIN sales s ON s.id = i.sale_id
+UNION ALL
+SELECT s.business_id, s.branch_id, s.id, s.cashier_id, s.customer_id, r.created_at, i.product_id, i.category,
+       i.tax_rate, -ri.quantity, -ri.amount, -ri.tax_amount,
+       CASE WHEN ri.restocked THEN -ri.quantity * COALESCE(i.cost_price, 0) ELSE 0 END, TRUE
+FROM refund_items ri JOIN refunds r ON r.id = ri.refund_id JOIN sale_items i ON i.id = ri.sale_item_id JOIN sales s ON s.id = r.sale_id;
+
+CREATE VIEW open_bills AS
+WITH debts AS (
+    SELECT business_id, supplier_id, bill_id, min(id) AS ledger_id, sum(amount) AS amount
+    FROM supplier_ledger WHERE bill_id IS NOT NULL GROUP BY business_id, supplier_id, bill_id
+), credits AS (
+    SELECT supplier_id, -sum(amount) AS amount FROM supplier_ledger WHERE bill_id IS NULL GROUP BY supplier_id
+), running AS (
+    SELECT d.*, sum(amount) OVER (PARTITION BY supplier_id ORDER BY ledger_id) AS up_to_here FROM debts d WHERE amount > 0
+)
+SELECT r.business_id, r.supplier_id, r.bill_id, r.amount,
+       LEAST(r.amount, GREATEST(r.up_to_here - COALESCE(c.amount, 0), 0)) AS open_amount
+FROM running r LEFT JOIN credits c ON c.supplier_id = r.supplier_id;
+
+-- Bank transfers, mostly for invoices; and what customers owed before the business started here.
+ALTER TABLE sale_payments DROP CONSTRAINT sale_payments_method_check,
+    ADD CONSTRAINT sale_payments_method_check CHECK (method IN ('CASH', 'CARD', 'MOBILE_MONEY', 'BANK', 'CREDIT'));
+ALTER TABLE refunds DROP CONSTRAINT refunds_method_check,
+    ADD CONSTRAINT refunds_method_check CHECK (method IN ('CASH', 'CARD', 'MOBILE_MONEY', 'BANK', 'CREDIT'));
+ALTER TABLE customer_ledger DROP CONSTRAINT customer_ledger_method_check, DROP CONSTRAINT customer_ledger_type_check,
+    ADD CONSTRAINT customer_ledger_method_check CHECK (method IS NULL OR method IN ('CASH', 'CARD', 'MOBILE_MONEY', 'BANK')),
+    ADD CONSTRAINT customer_ledger_type_check CHECK (type IN ('CREDIT_SALE', 'PAYMENT', 'REFUND', 'OPENING'));
+
 -- ---------------------------------------------------------------- CRM
 ALTER TABLE customers
     ADD COLUMN company    VARCHAR(150),

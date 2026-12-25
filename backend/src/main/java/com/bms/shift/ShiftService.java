@@ -202,6 +202,7 @@ public class ShiftService {
                   coalesce(sum(case when p.method = 'CASH' then p.amount end), 0) as cash,
                   coalesce(sum(case when p.method = 'CARD' then p.amount end), 0) as card,
                   coalesce(sum(case when p.method = 'MOBILE_MONEY' then p.amount end), 0) as mobile,
+                  coalesce(sum(case when p.method = 'BANK' then p.amount end), 0) as bank,
                   coalesce(sum(case when p.method = 'CREDIT' then p.amount end), 0) as credit
                 from sales s join sale_payments p on p.sale_id = s.id
                 where s.business_id = :bid and s.cashier_id = :uid and s.created_at >= :from and s.created_at <= :to
@@ -224,7 +225,7 @@ public class ShiftService {
         BigDecimal payOuts = movements.stream().filter(m -> m.type() == ShiftDtos.MovementType.PAY_OUT)
                 .map(ShiftDtos.Movement::amount).reduce(Money.zero(), BigDecimal::add);
         ShiftDtos.Takings takings = new ShiftDtos.Takings(((Number) sales.get("cnt")).longValue(),
-                dec(sales.get("cash")), dec(sales.get("card")), dec(sales.get("mobile")), dec(sales.get("credit")),
+                dec(sales.get("cash")), dec(sales.get("card")), dec(sales.get("mobile")), dec(sales.get("bank")), dec(sales.get("credit")),
                 cashRefunds, repayments, payIns, payOuts);
 
         BigDecimal opening = dec(s.get("opening_float"));

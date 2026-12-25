@@ -91,6 +91,13 @@ public class PostingService {
                         .credit(ledger.account(bid, RECEIVABLE), amount));
     }
 
+    public void customerOpening(Long ledgerId, Long branchId) {
+        Map<String, Object> p = row("customer_ledger", ledgerId);
+        Long bid = Db.id(p, "businessId");
+        ledger.post(bid, branchId, day(bid, p, "createdAt"), "CUSTOMER_OPENING", ledgerId, null, Db.id(p, "userId"), new Lines()
+                .debit(ledger.account(bid, RECEIVABLE), Db.dec(p, "amount")).credit(ledger.account(bid, OPENING_EQUITY), Db.dec(p, "amount")));
+    }
+
     public void expense(Long expenseId) {
         Map<String, Object> e = row("expenses", expenseId);
         expense(e, "EXPENSE", (LocalDate) e.get("expenseDate"), Db.dec(e, "amount"), Db.id(e, "userId"));
@@ -155,6 +162,51 @@ public class PostingService {
         ledger.post(bid, Db.id(s, "branchId"), day(bid, s, "closedAt"), "SHIFT", shiftId, (String) s.get("fullName"),
                 Db.id(s, "closedBy"), new Lines()
                         .debit(ledger.account(bid, CASH), variance).credit(ledger.account(bid, CASH_DIFFERENCES), variance));
+    }
+
+    /** Stock invoices settle goods received; the rest go to their expense account. A void posts the opposite. */
+    public void supplierBill(Long billId, boolean voided) {
+        Map<String, Object> b = row("supplier_bills", billId);
+        Long bid = Db.id(b, "businessId");
+        BigDecimal sign = voided ? BigDecimal.ONE.negate() : BigDecimal.ONE;
+        Long to = b.get("accountId") != null ? Db.id(b, "accountId") : ledger.account(bid, GOODS_NOT_BILLED);
+        ledger.post(bid, Db.id(b, "branchId"), (LocalDate) b.get("billDate"), voided ? "BILL_VOID" : "BILL", billId,
+                (String) b.get("billNumber"), Db.id(b, "userId"), new Lines()
+                        .debit(to, Db.dec(b, "netAmount").multiply(sign))
+                        .debit(ledger.account(bid, TAX_RECOVERABLE), Db.dec(b, "taxAmount").multiply(sign))
+                        .credit(ledger.account(bid, PAYABLE), Db.dec(b, "total").multiply(sign)));
+    }
+
+    public void supplierPayment(Long supplierLedgerId) {
+        Map<String, Object> p = db.one("select l.*, s.name from supplier_ledger l join suppliers s on s.id = l.supplier_id where l.id = :id",
+                Db.p("id", supplierLedgerId), IllegalStateException::new);
+        Long bid = Db.id(p, "businessId");
+        BigDecimal amount = Db.dec(p, "amount").negate();
+        ledger.post(bid, Db.id(p, "branchId"), day(bid, p, "createdAt"), "SUPPLIER_PAYMENT", supplierLedgerId, (String) p.get("name"),
+                Db.id(p, "userId"), new Lines().debit(ledger.account(bid, PAYABLE), amount).credit(Db.id(p, "accountId"), amount));
+    }
+
+    /** The goods left through their stock movements; this takes their value off what the supplier is owed. */
+    public void purchaseReturn(Long returnId) {
+        Map<String, Object> r = row("purchase_returns", returnId);
+        Long bid = Db.id(r, "businessId");
+        BigDecimal total = Db.dec(r, "total");
+        ledger.post(bid, Db.id(r, "branchId"), day(bid, r, "createdAt"), "PURCHASE_RETURN", returnId, (String) r.get("returnNumber"),
+                Db.id(r, "userId"), new Lines()
+                        .debit(ledger.account(bid, PAYABLE), total).credit(ledger.account(bid, GOODS_NOT_BILLED), total));
+    }
+
+    public void payroll(Long runId, LocalDate date, Long branchId, Long userId) {
+        Map<String, Object> r = db.one("""
+                select r.business_id, r.account_id, to_char(r.period, 'YYYY-MM') as month, sum(p.base + p.allowances) as gross,
+                       sum(p.deductions) as deductions, sum(p.net) as net
+                from payroll_runs r join payslips p on p.run_id = r.id where r.id = :id group by r.id
+                """, Db.p("id", runId), IllegalStateException::new);
+        Long bid = Db.id(r, "businessId");
+        ledger.post(bid, branchId, date, "PAYROLL", runId, (String) r.get("month"), userId, new Lines()
+                .debit(ledger.account(bid, SALARIES), Db.dec(r, "gross"))
+                .credit(ledger.account(bid, PAYROLL_DEDUCTIONS), Db.dec(r, "deductions"))
+                .credit(Db.id(r, "accountId"), Db.dec(r, "net")));
     }
 
     /**

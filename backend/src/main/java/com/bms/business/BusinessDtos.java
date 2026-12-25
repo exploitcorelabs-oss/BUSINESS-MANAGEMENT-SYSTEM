@@ -58,7 +58,7 @@ public final class BusinessDtos {
     public static final String BUSINESS_TYPES = "RETAIL|SUPERMARKET|WHOLESALE|RESTAURANT|PHARMACY|FASHION|ELECTRONICS|HARDWARE|SALON|SERVICES|MANUFACTURING|OTHER";
     public static final String BUSINESS_SIZES = "SOLO|SMALL|MEDIUM|LARGE";
 
-    public enum TillMethod { CASH, CARD, MOBILE_MONEY }
+    public enum TillMethod { CASH, CARD, MOBILE_MONEY, BANK }
 
     public record ModulesRequest(@NotNull Set<@NotNull Module> modules) {}
 

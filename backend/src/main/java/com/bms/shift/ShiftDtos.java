@@ -24,7 +24,7 @@ public final class ShiftDtos {
                            Instant createdAt) {}
 
     /** Takings during the shift by the shift's user; cash figures make up the expected drawer amount. */
-    public record Takings(long salesCount, BigDecimal cashSales, BigDecimal cardSales, BigDecimal mobileMoneySales,
+    public record Takings(long salesCount, BigDecimal cashSales, BigDecimal cardSales, BigDecimal mobileMoneySales, BigDecimal bankSales,
                           BigDecimal creditSales, BigDecimal cashRefunds, BigDecimal cashDebtRepayments,
                           BigDecimal payIns, BigDecimal payOuts) {}
 
