@@ -11,9 +11,11 @@ export default function Receipt({ sale }: { sale: SaleDetail }) {
   return (
     <div className="receipt print-area">
       <div className="receipt-head">
+        {b.logo && b.receiptShowLogo && <img className="receipt-logo" src={b.logo} alt="" />}
         <strong className="receipt-title">{b.name}</strong>
-        {b.address && <div>{b.address}</div>}
-        {b.phone && <div>{b.phone}</div>}
+        {sale.branch && sale.branch.address && <div>{sale.branch.name}</div>}
+        {(sale.branch?.address ?? b.address) && <div>{sale.branch?.address ?? b.address}</div>}
+        {(sale.branch?.phone ?? b.phone) && <div>{sale.branch?.phone ?? b.phone}</div>}
         {b.taxNumber && (
           <div>
             {t('{tax} no. {number}', { tax: taxLabel, number: b.taxNumber })}
@@ -56,13 +58,13 @@ export default function Receipt({ sale }: { sale: SaleDetail }) {
               <td className="num">−{fmt(sale.discountTotal)}</td>
             </tr>
           )}
-          <tr>
+          {b.receiptShowTax && <tr>
             <td>
               {taxLabel}
               {sale.pricesIncludeTax ? ` (${t('included')})` : ''}
             </td>
             <td className="num">{fmt(sale.taxTotal)}</td>
-          </tr>
+          </tr>}
           <tr className="receipt-total">
             <td>{t('Total')}</td>
             <td className="num">{fmt(sale.total)}</td>

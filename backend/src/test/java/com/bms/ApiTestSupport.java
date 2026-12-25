@@ -52,8 +52,12 @@ public abstract class ApiTestSupport {
         return content.isEmpty() ? null : json.readTree(content);
     }
 
+    protected static MockHttpServletRequestBuilder get(String url) {
+        return org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(url);
+    }
+
     protected JsonNode get(String url, Session as) throws Exception {
-        return call(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(url), as, null, 200);
+        return call(get(url), as, null, 200);
     }
 
     protected long createProduct(Session as, String name, String barcode, String price, int stock, String tax) throws Exception {

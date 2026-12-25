@@ -1,6 +1,8 @@
 package com.bms.expense;
 
+import com.bms.accounting.PostingService;
 import com.bms.audit.AuditService;
+import com.bms.branch.BranchContext;
 import com.bms.common.ApiException;
 import com.bms.common.Money;
 import com.bms.security.AuthUser;
@@ -26,8 +28,12 @@ public class ExpenseService {
             """;
     private final NamedParameterJdbcTemplate jdbc;
     private final AuditService audit;
+    private final BranchContext branches;
+    private final PostingService postings;
 
-    public ExpenseService(NamedParameterJdbcTemplate jdbc, AuditService audit) {
+    public ExpenseService(NamedParameterJdbcTemplate jdbc, AuditService audit, BranchContext branches, PostingService postings) {
+        this.branches = branches;
+        this.postings = postings;
         this.jdbc = jdbc;
         this.audit = audit;
     }
@@ -40,14 +46,15 @@ public class ExpenseService {
         }
         Long id = jdbc.queryForObject("""
                 insert into expenses (business_id, expense_date, category, description, amount, method, reference,
-                                      paid_to, user_id)
-                values (:bid, :date, :category, :description, :amount, :method, :reference, :paidTo, :uid)
+                                      paid_to, user_id, branch_id)
+                values (:bid, :date, :category, :description, :amount, :method, :reference, :paidTo, :uid, :branch)
                 returning id
                 """, new MapSqlParameterSource("bid", me.businessId()).addValue("date", Date.valueOf(req.expenseDate()))
                 .addValue("category", req.category().trim()).addValue("description", blank(req.description()))
                 .addValue("amount", Money.round(req.amount())).addValue("method", req.method().name())
                 .addValue("reference", blank(req.reference())).addValue("paidTo", blank(req.paidTo()))
-                .addValue("uid", me.userId()), Long.class);
+                .addValue("uid", me.userId()).addValue("branch", branches.current()), Long.class);
+        postings.expense(id);
         Map<String, Object> d = new LinkedHashMap<>();
         d.put("date", req.expenseDate());
         d.put("category", req.category().trim());
@@ -63,18 +70,22 @@ public class ExpenseService {
         int n = jdbc.update("""
                 update expenses set voided = true, void_reason = :reason, voided_by = :uid, voided_at = now()
                 where id = :id and business_id = :bid and not voided
-                """, new MapSqlParameterSource("reason", req.reason().trim()).addValue("uid", me.userId())
+                  and (cast(:branch as bigint) is null or branch_id = :branch)
+                """, new MapSqlParameterSource("reason", req.reason().trim()).addValue("branch", me.branchId()).addValue("uid", me.userId())
                 .addValue("id", id).addValue("bid", me.businessId()));
         ExpenseDtos.Expense e = get(id);
         if (n == 0) throw ApiException.conflict("ALREADY_VOIDED", "This expense is already voided");
+        postings.expenseVoid(id);
         audit.record("EXPENSE_VOIDED", "EXPENSE", id, Map.of("amount", e.amount(), "reason", req.reason().trim()));
         return e;
     }
 
     @Transactional(readOnly = true)
     public ExpenseDtos.Expense get(Long id) {
-        List<ExpenseDtos.Expense> list = jdbc.query(SELECT + " where e.id = :id and e.business_id = :bid",
-                new MapSqlParameterSource("id", id).addValue("bid", CurrentUser.businessId()), (rs, i) -> map(rs));
+        List<ExpenseDtos.Expense> list = jdbc.query(SELECT + " where e.id = :id and e.business_id = :bid"
+                + " and (cast(:branch as bigint) is null or e.branch_id = :branch)",
+                new MapSqlParameterSource("id", id).addValue("bid", CurrentUser.businessId())
+                        .addValue("branch", CurrentUser.get().branchId()), (rs, i) -> map(rs));
         if (list.isEmpty()) throw ApiException.notFound("Expense");
         return list.get(0);
     }
@@ -91,10 +102,11 @@ public class ExpenseService {
                 .addValue("from", from == null ? null : Date.valueOf(from))
                 .addValue("to", to == null ? null : Date.valueOf(to))
                 .addValue("category", category == null || category.isBlank() ? null : category.trim())
-                .addValue("includeVoided", includeVoided)
+                .addValue("includeVoided", includeVoided).addValue("branch", branches.filter())
                 .addValue("limit", safeSize).addValue("offset", safePage * safeSize);
         String where = """
                  where e.business_id = :bid
+                   and (cast(:branch as bigint) is null or e.branch_id = :branch)
                    and (cast(:from as date) is null or e.expense_date >= :from)
                    and (cast(:to as date) is null or e.expense_date <= :to)
                    and (cast(:category as varchar) is null or e.category = :category)

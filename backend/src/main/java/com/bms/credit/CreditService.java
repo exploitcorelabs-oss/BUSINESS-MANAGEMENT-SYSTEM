@@ -1,6 +1,8 @@
 package com.bms.credit;
 
+import com.bms.accounting.PostingService;
 import com.bms.audit.AuditService;
+import com.bms.branch.BranchContext;
 import com.bms.business.Business;
 import com.bms.business.BusinessService;
 import com.bms.common.ApiException;
@@ -31,8 +33,13 @@ public class CreditService {
     private final NamedParameterJdbcTemplate jdbc;
     private final BusinessService businesses;
     private final AuditService audit;
+    private final BranchContext branches;
+    private final PostingService postings;
 
-    public CreditService(NamedParameterJdbcTemplate jdbc, BusinessService businesses, AuditService audit) {
+    public CreditService(NamedParameterJdbcTemplate jdbc, BusinessService businesses, AuditService audit,
+                         BranchContext branches, PostingService postings) {
+        this.branches = branches;
+        this.postings = postings;
         this.jdbc = jdbc;
         this.businesses = businesses;
         this.audit = audit;
@@ -72,8 +79,13 @@ public class CreditService {
 
     /** Puts part or all of a sale on the customer's account, within the customer's credit limit. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void recordCreditSale(Long customerId, Long saleId, String receiptNumber, BigDecimal amount) {
+    public void recordCreditSale(Long customerId, Long saleId, String receiptNumber, BigDecimal amount, boolean invoice) {
         Account acc = lock(customerId);
+        // An invoice may go to a customer without a limit, but never above a limit that was set.
+        if (acc.creditLimit() == null && invoice) {
+            post(acc, CreditDtos.LedgerType.CREDIT_SALE, amount, null, receiptNumber, null, saleId, null);
+            return;
+        }
         if (acc.creditLimit() == null) {
             throw ApiException.badRequest("CREDIT_NOT_ALLOWED", acc.name()
                     + " is not set up to buy on credit. An owner or manager can set a credit limit on the customer.")
@@ -121,7 +133,24 @@ public class CreditService {
         d.put("method", req.method());
         d.put("balanceAfter", after);
         audit.record("CREDIT_PAYMENT_RECEIVED", "CUSTOMER", acc.id(), d);
-        return entries(customerId, 1).get(0);
+        CreditDtos.LedgerEntry entry = entries(customerId, 1).get(0);
+        postings.customerPayment(entry.id(), branches.current());
+        return entry;
+    }
+
+    /** What a customer already owed when the business started using the system. Allowed once, before anything else. */
+    @Transactional
+    public CreditDtos.LedgerEntry openingBalance(Long customerId, BigDecimal amount) {
+        Account acc = lock(customerId);
+        if (!entries(customerId, 1).isEmpty()) {
+            throw ApiException.conflict("HAS_HISTORY", "An opening balance can only be entered before the first transaction");
+        }
+        BigDecimal value = Money.round(amount);
+        post(acc, CreditDtos.LedgerType.OPENING, value, null, null, null, null, null);
+        CreditDtos.LedgerEntry entry = entries(customerId, 1).get(0);
+        postings.customerOpening(entry.id(), branches.current());
+        audit.record("OPENING_BALANCE", "CUSTOMER", acc.id(), Map.of("customer", acc.name(), "amount", value));
+        return entry;
     }
 
     @Transactional(readOnly = true)

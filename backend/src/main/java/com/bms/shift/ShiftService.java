@@ -1,11 +1,14 @@
 package com.bms.shift;
 
+import com.bms.accounting.PostingService;
 import com.bms.audit.AuditService;
+import com.bms.branch.BranchContext;
 import com.bms.common.ApiException;
 import com.bms.common.Money;
 import com.bms.common.PageResponse;
 import com.bms.security.AuthUser;
 import com.bms.security.CurrentUser;
+import com.bms.security.Permission;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -31,8 +34,12 @@ import java.util.Map;
 public class ShiftService {
     private final NamedParameterJdbcTemplate jdbc;
     private final AuditService audit;
+    private final BranchContext branches;
+    private final PostingService postings;
 
-    public ShiftService(NamedParameterJdbcTemplate jdbc, AuditService audit) {
+    public ShiftService(NamedParameterJdbcTemplate jdbc, AuditService audit, BranchContext branches, PostingService postings) {
+        this.branches = branches;
+        this.postings = postings;
         this.jdbc = jdbc;
         this.audit = audit;
     }
@@ -56,10 +63,10 @@ public class ShiftService {
         Long id;
         try {
             id = jdbc.queryForObject("""
-                    insert into cash_shifts (business_id, user_id, status, opening_float)
-                    values (:bid, :uid, 'OPEN', :float) returning id
+                    insert into cash_shifts (business_id, branch_id, user_id, status, opening_float)
+                    values (:bid, :branch, :uid, 'OPEN', :float) returning id
                     """, new MapSqlParameterSource("bid", me.businessId()).addValue("uid", me.userId())
-                    .addValue("float", Money.round(req.openingFloat())), Long.class);
+                    .addValue("branch", branches.current()).addValue("float", Money.round(req.openingFloat())), Long.class);
         } catch (DuplicateKeyException e) {
             throw ApiException.conflict("SHIFT_ALREADY_OPEN", "You already have an open shift");
         }
@@ -103,7 +110,7 @@ public class ShiftService {
             throw ApiException.notFound("Shift");
         }
         long owner = ((Number) row.get("user_id")).longValue();
-        if (owner != me.userId() && !me.isManagerOrOwner()) throw ApiException.notFound("Shift");
+        if (owner != me.userId() && !me.can(Permission.SHIFTS_MANAGE)) throw ApiException.notFound("Shift");
         if (!"OPEN".equals(row.get("status"))) throw ApiException.conflict("SHIFT_CLOSED", "This shift is already closed");
 
         Instant now = Instant.now();
@@ -124,18 +131,21 @@ public class ShiftService {
         d.put("variance", variance);
         if (note != null) d.put("note", note);
         audit.record("SHIFT_CLOSED", "SHIFT", shiftId, d);
+        postings.shiftDifference(shiftId);
         return view(shiftId);
     }
 
     @Transactional(readOnly = true)
     public PageResponse<ShiftDtos.Shift> list(Long userId, int page, int size) {
         AuthUser me = CurrentUser.get();
-        Long effectiveUser = me.isManagerOrOwner() ? userId : me.userId();
+        Long effectiveUser = me.can(Permission.SHIFTS_MANAGE) ? userId : me.userId();
         int safeSize = Math.min(Math.max(size, 1), 100);
         int safePage = Math.max(page, 0);
         MapSqlParameterSource p = new MapSqlParameterSource("bid", me.businessId()).addValue("uid", effectiveUser)
+                .addValue("branch", branches.filter())
                 .addValue("limit", safeSize).addValue("offset", safePage * safeSize);
-        String where = " where business_id = :bid and (cast(:uid as bigint) is null or user_id = :uid) ";
+        String where = " where business_id = :bid and (cast(:uid as bigint) is null or user_id = :uid)"
+                + " and (cast(:branch as bigint) is null or branch_id = :branch) ";
         Long total = jdbc.queryForObject("select count(*) from cash_shifts" + where, p, Long.class);
         List<Long> ids = jdbc.queryForList("select id from cash_shifts" + where
                 + " order by opened_at desc, id desc limit :limit offset :offset", p, Long.class);
@@ -148,7 +158,7 @@ public class ShiftService {
     public ShiftDtos.Shift get(Long id) {
         ShiftDtos.Shift s = view(id);
         AuthUser me = CurrentUser.get();
-        if (!me.isManagerOrOwner() && !s.userId().equals(me.userId())) throw ApiException.notFound("Shift");
+        if (!me.can(Permission.SHIFTS_MANAGE) && !s.userId().equals(me.userId())) throw ApiException.notFound("Shift");
         return s;
     }
 
@@ -192,6 +202,7 @@ public class ShiftService {
                   coalesce(sum(case when p.method = 'CASH' then p.amount end), 0) as cash,
                   coalesce(sum(case when p.method = 'CARD' then p.amount end), 0) as card,
                   coalesce(sum(case when p.method = 'MOBILE_MONEY' then p.amount end), 0) as mobile,
+                  coalesce(sum(case when p.method = 'BANK' then p.amount end), 0) as bank,
                   coalesce(sum(case when p.method = 'CREDIT' then p.amount end), 0) as credit
                 from sales s join sale_payments p on p.sale_id = s.id
                 where s.business_id = :bid and s.cashier_id = :uid and s.created_at >= :from and s.created_at <= :to
@@ -214,7 +225,7 @@ public class ShiftService {
         BigDecimal payOuts = movements.stream().filter(m -> m.type() == ShiftDtos.MovementType.PAY_OUT)
                 .map(ShiftDtos.Movement::amount).reduce(Money.zero(), BigDecimal::add);
         ShiftDtos.Takings takings = new ShiftDtos.Takings(((Number) sales.get("cnt")).longValue(),
-                dec(sales.get("cash")), dec(sales.get("card")), dec(sales.get("mobile")), dec(sales.get("credit")),
+                dec(sales.get("cash")), dec(sales.get("card")), dec(sales.get("mobile")), dec(sales.get("bank")), dec(sales.get("credit")),
                 cashRefunds, repayments, payIns, payOuts);
 
         BigDecimal opening = dec(s.get("opening_float"));

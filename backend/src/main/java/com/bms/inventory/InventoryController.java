@@ -23,7 +23,7 @@ import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/inventory")
-@PreAuthorize("hasAnyRole('OWNER','MANAGER')")
+@PreAuthorize("hasAuthority('INVENTORY_MANAGE')")
 public class InventoryController {
     private final InventoryService service;
     private final ProductRepository products;
@@ -50,6 +50,23 @@ public class InventoryController {
     public InventoryDtos.MovementResponse adjust(@Valid @RequestBody InventoryDtos.AdjustRequest req) {
         StockMovement m = service.adjust(req);
         return toResponses(List.of(m)).get(0);
+    }
+
+    /** Sets several products to their counted quantity in one go. */
+    @PostMapping("/count")
+    public Map<String, Object> count(@Valid @RequestBody InventoryDtos.CountRequest req) {
+        return Map.of("changed", service.count(req));
+    }
+
+    @GetMapping("/batches")
+    public List<Map<String, Object>> batches(@RequestParam(required = false) Long productId,
+                                             @RequestParam(required = false) Integer withinDays) {
+        return service.batches(productId, withinDays);
+    }
+
+    @PostMapping("/batches/{id}/write-off")
+    public InventoryDtos.MovementResponse writeOff(@PathVariable Long id, @Valid @RequestBody InventoryDtos.WriteOffRequest req) {
+        return toResponses(List.of(service.writeOffBatch(id, req.reason()))).get(0);
     }
 
     @GetMapping("/movements")
@@ -86,7 +103,7 @@ public class InventoryController {
             return new InventoryDtos.MovementResponse(m.getId(), m.getProductId(), p == null ? null : p.getName(),
                     p == null ? null : p.getBarcode(), m.getQuantityChange(), m.getQuantityAfter(), m.getType(),
                     m.getReason(), m.getUserId(), userNames.get(m.getUserId()), m.getSaleId(),
-                    m.getSaleId() == null ? null : receipts.get(m.getSaleId()), m.getRefundId(), m.getCreatedAt());
+                    m.getSaleId() == null ? null : receipts.get(m.getSaleId()), m.getRefundId(), m.getCreatedAt(), m.getBranchId());
         }).toList();
     }
 }

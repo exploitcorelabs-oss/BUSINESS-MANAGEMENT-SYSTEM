@@ -17,7 +17,7 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/suppliers")
-@PreAuthorize("hasAnyRole('OWNER','MANAGER')")
+@PreAuthorize("hasAnyAuthority('PURCHASING', 'SUPPLIER_PAYMENTS')")
 public class SupplierController {
     private static final String SELECT = """
             select s.*, (select count(*) from purchase_orders o where o.supplier_id = s.id
@@ -61,8 +61,8 @@ public class SupplierController {
     @Transactional
     public PurchasingDtos.Supplier create(@Valid @RequestBody PurchasingDtos.SupplierRequest req) {
         Long id = jdbc.queryForObject("""
-                insert into suppliers (business_id, name, contact_person, phone, email, address, notes, active)
-                values (:bid, :name, :contact, :phone, :email, :address, :notes, :active) returning id
+                insert into suppliers (business_id, name, contact_person, phone, email, address, notes, active, payment_days)
+                values (:bid, :name, :contact, :phone, :email, :address, :notes, :active, coalesce(:days, 30)) returning id
                 """, params(req).addValue("bid", CurrentUser.businessId()), Long.class);
         audit.record("SUPPLIER_CREATED", "SUPPLIER", id, Map.of("name", req.name().trim()));
         return get(id);
@@ -73,7 +73,8 @@ public class SupplierController {
     public PurchasingDtos.Supplier update(@PathVariable Long id, @Valid @RequestBody PurchasingDtos.SupplierRequest req) {
         int n = jdbc.update("""
                 update suppliers set name = :name, contact_person = :contact, phone = :phone, email = :email,
-                       address = :address, notes = :notes, active = :active, updated_at = now()
+                       address = :address, notes = :notes, active = :active,
+                       payment_days = coalesce(:days, payment_days), updated_at = now()
                 where id = :id and business_id = :bid
                 """, params(req).addValue("id", id).addValue("bid", CurrentUser.businessId()));
         if (n == 0) throw ApiException.notFound("Supplier");
@@ -85,13 +86,14 @@ public class SupplierController {
         return new MapSqlParameterSource("name", r.name().trim()).addValue("contact", blank(r.contactPerson()))
                 .addValue("phone", blank(r.phone())).addValue("email", blank(r.email()))
                 .addValue("address", blank(r.address())).addValue("notes", blank(r.notes()))
-                .addValue("active", r.active() == null || r.active());
+                .addValue("active", r.active() == null || r.active()).addValue("days", r.paymentDays(), java.sql.Types.INTEGER);
     }
 
     private static PurchasingDtos.Supplier map(java.sql.ResultSet rs) throws java.sql.SQLException {
         return new PurchasingDtos.Supplier(rs.getLong("id"), rs.getString("name"), rs.getString("contact_person"),
                 rs.getString("phone"), rs.getString("email"), rs.getString("address"), rs.getString("notes"),
-                rs.getBoolean("active"), rs.getLong("open_orders"), rs.getTimestamp("created_at").toInstant());
+                rs.getBoolean("active"), rs.getLong("open_orders"), rs.getTimestamp("created_at").toInstant(),
+                rs.getBigDecimal("balance"), rs.getInt("payment_days"));
     }
 
     private static String blank(String s) {

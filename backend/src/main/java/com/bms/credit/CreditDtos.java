@@ -11,12 +11,14 @@ import java.util.List;
 public final class CreditDtos {
     private CreditDtos() {}
 
-    public enum LedgerType { CREDIT_SALE, PAYMENT, REFUND }
+    public enum LedgerType { CREDIT_SALE, PAYMENT, REFUND, OPENING }
 
     public record ReceivePaymentRequest(@NotNull PaymentMethod method,
                                         @NotNull @DecimalMin("0.01") @Digits(integer = 12, fraction = 2) BigDecimal amount,
                                         @Size(max = 100) String reference,
                                         @Size(max = 500) String note) {}
+
+    public record OpeningBalanceRequest(@NotNull @DecimalMin("0.01") @Digits(integer = 12, fraction = 2) BigDecimal amount) {}
 
     public record LedgerEntry(Long id, LedgerType type, BigDecimal amount, BigDecimal balanceAfter, PaymentMethod method,
                               String reference, String note, Long saleId, String receiptNumber, Long refundId,

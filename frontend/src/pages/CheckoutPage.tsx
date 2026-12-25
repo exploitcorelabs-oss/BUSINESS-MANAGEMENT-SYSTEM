@@ -1,15 +1,18 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { api, ApiError, errorMessage } from '../api/client';
-import type { Customer, Page, PaymentMethod, Product, SaleDetail } from '../api/types';
+import type { Customer, Page, PaymentMethod, Product, SaleDetail, Shift } from '../api/types';
 import { useAuth, useBusiness } from '../auth/AuthContext';
 import CameraScanner, { CameraButton } from '../components/CameraScanner';
 import CustomerPicker from '../components/CustomerPicker';
+import Icon from '../components/Icon';
 import ProductForm from '../components/ProductForm';
 import Receipt from '../components/Receipt';
 import { useT } from '../i18n/I18nProvider';
-import { ErrorBanner, Field, Modal } from '../components/ui';
-import { formatDateTime, immediateMethods, money, paymentLabels, uuid } from '../lib/format';
+import { DataState, Empty, ErrorBanner, Field, FormModal, Modal } from '../components/ui';
+import { formatDateTime, money, moneyMethods, paymentLabels, uuid } from '../lib/format';
 import { cartTotals, fromCents, lineTotals, paymentStatus, toCents } from '../lib/money';
+import { useAsync, useDebounced } from '../lib/useAsync';
 
 interface CartLine {
   product: Product;
@@ -21,6 +24,18 @@ interface Notice {
   tone: 'ok' | 'error' | 'info';
   text: string;
   unknownBarcode?: string;
+}
+
+// On a touch screen, focusing the search box would keep opening the keyboard over the products.
+const touch = window.matchMedia('(pointer: coarse)').matches;
+
+const tileColors = ['#257de0', '#e9a23b', '#00966f', '#b4532a', '#6d5bd0', '#5b6b71', '#c2417a', '#1f8a9c'];
+/** The same category always gets the same edge colour, which is quicker to spot than a label. */
+function tileColor(category?: string): string | undefined {
+  if (!category) return undefined;
+  let h = 0;
+  for (const c of category) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return tileColors[h % tileColors.length];
 }
 
 const CART_KEY = 'bms.cart';
@@ -58,7 +73,7 @@ function loadCart(): { lines: CartLine[]; requestId: string } {
 
 export default function CheckoutPage() {
   const business = useBusiness();
-  const { can } = useAuth();
+  const { has, branches, branchId } = useAuth();
   const t = useT();
   const fmt = money(business);
   const initial = useMemo(loadCart, []);
@@ -77,8 +92,15 @@ export default function CheckoutPage() {
   const [showParked, setShowParked] = useState(false);
   const [parking, setParking] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
+  const [discounting, setDiscounting] = useState(false);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [category, setCategory] = useState('');
+  const filter = useDebounced(code.trim(), 250);
+  const categories = useAsync(() => api.get<string[]>('/api/products/categories'), []);
+  const tiles = useAsync(() => api.get<Page<Product>>('/api/products', { q: filter, category, size: 60 }), [filter, category]);
+  const shift = useAsync(() => (business.requireOpenShift ? api.get<Shift | undefined>('/api/shifts/current') : Promise.resolve(undefined)), []);
   const scanRef = useRef<HTMLInputElement>(null);
-  const modalOpen = paying || !!completed || quickAdd !== null || choices !== null || showParked || parking || cameraOpen;
+  const modalOpen = paying || !!completed || quickAdd !== null || choices !== null || showParked || parking || cameraOpen || discounting;
 
   useEffect(() => {
     localStorage.setItem(PARKED_KEY, JSON.stringify(parked));
@@ -89,7 +111,7 @@ export default function CheckoutPage() {
   }, [lines, requestId]);
 
   const focusScan = useCallback(() => {
-    setTimeout(() => scanRef.current?.focus(), 0);
+    if (!touch) setTimeout(() => scanRef.current?.focus(), 0);
   }, []);
 
   useEffect(() => {
@@ -188,11 +210,12 @@ export default function CheckoutPage() {
     setRequestId(uuid());
     setCompleted(null);
     setNotice(null);
+    setCartOpen(false);
   };
 
   const parkEntry = (label: string): ParkedSale => ({
     id: uuid(),
-    label: label.trim() || customer?.name || t('Sale {time}', { time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }),
+    label: label.trim() || customer?.name || t('Sale {time}', { time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZone: business.timezone }) }),
     lines,
     customer,
     requestId,
@@ -203,7 +226,7 @@ export default function CheckoutPage() {
     setParked([parkEntry(label), ...parked].slice(0, MAX_PARKED));
     setParking(false);
     newSale();
-    setNotice({ tone: 'info', text: t('Sale parked. Resume it from “Parked sales”.') });
+    setNotice({ tone: 'info', text: t('Sale held. Bring it back with “Held”.') });
   };
 
   const resume = async (p: ParkedSale) => {
@@ -235,22 +258,26 @@ export default function CheckoutPage() {
     return () => window.removeEventListener('keydown', onKey);
   }, [modalOpen, lines.length, invalidLine]);
 
+  const stockOf = (p: Product) => p.branchStock ?? p.stockQuantity;
+  const inCart = (id: number) => lines.find((l) => l.product.id === id)?.quantity ?? 0;
+  const locked = business.requireOpenShift && !shift.loading && !shift.error && !shift.data;
+
   return (
-    <div className="checkout">
-      <div className="checkout-main">
+    <div className="pos">
+      <section className="pos-shop">
         <form className="scan-bar" onSubmit={lookup}>
           <input
             ref={scanRef}
             className="scan-input"
-            placeholder={t('Scan a barcode or type a product name, then press Enter')}
+            placeholder={t('Scan a barcode or type a product name')}
             value={code}
             onChange={(e) => setCode(e.target.value)}
             onBlur={(e) => {
-              // Keep the scanner input ready unless the user moved to another control.
-              if (!modalOpen && !e.relatedTarget) focusScan();
+              // Keep the scanner input ready unless the user moved to another control or uses a touch screen.
+              if (!modalOpen && !e.relatedTarget && !touch) focusScan();
             }}
             autoComplete="off"
-            autoFocus
+            autoFocus={!touch}
             aria-label={t('Barcode')}
           />
           <button className="btn" disabled={lookupBusy}>
@@ -258,134 +285,208 @@ export default function CheckoutPage() {
           </button>
           <CameraButton onClick={() => (setNotice(null), setCameraOpen(true))} />
         </form>
+        {locked && (
+          <div className="alert alert-warn">
+            <span>{t('Open your cash drawer before you sell.')}</span>
+            <Link className="btn btn-small" to="/cash-drawer">
+              {t('Open shift')}
+            </Link>
+          </div>
+        )}
+        {branches.length > 1 && branchId === null && (
+          <div className="alert alert-info">
+            <span>{t('Selling from {branch}. Pick another branch at the top if you are elsewhere.', { branch: branches.find((b) => b.isDefault)?.name ?? branches[0].name })}</span>
+          </div>
+        )}
         {notice && (
           <div className={`notice notice-${notice.tone}`} role="status">
             <span>{notice.text}</span>
             {notice.unknownBarcode &&
-              (can('OWNER', 'MANAGER') ? (
+              (has('PRODUCTS_MANAGE') ? (
                 <button className="btn btn-small" onClick={() => setQuickAdd(notice.unknownBarcode!)}>
                   {t('Add as new product')}
                 </button>
               ) : (
-                <span className="muted"> {t('Ask a manager to add it.')}</span>
+                <span>{t('Ask a manager to add it.')}</span>
               ))}
           </div>
         )}
-        <div className="table-wrap cart">
-          {lines.length === 0 ? (
-            <div className="state empty">{t('Scan an item to start a sale.')}</div>
-          ) : (
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>{t('Item')}</th>
-                  <th className="num">{t('Price')}</th>
-                  <th className="center">{t('Qty')}</th>
-                  {business.discountsEnabled && <th className="num">{t('Discount')}</th>}
-                  <th className="num">{t(business.taxLabel)}</th>
-                  <th className="num">{t('Total')}</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {lines.map((l, idx) => {
-                  const lt = lineTotals(calcLines[idx], business.pricesIncludeTax);
-                  const short = !business.allowNegativeStock && l.quantity > l.product.stockQuantity;
+        <div className="pos-cats" role="group" aria-label={t('Category')}>
+          {['', ...(categories.data ?? [])].map((c) => (
+            <button key={c} className={category === c ? 'active' : ''} aria-pressed={category === c} onClick={() => setCategory(c)}>
+              {c || t('Everything')}
+            </button>
+          ))}
+        </div>
+        <div className="pos-tiles">
+          <DataState
+            {...tiles}
+            onRetry={tiles.reload}
+            isEmpty={(d) => d.content.length === 0}
+            empty={
+              <Empty icon="box" title={t('No products match.')} action={has('PRODUCTS_MANAGE') && <Link className="btn" to="/products">{t('Go to products')}</Link>}>
+                {filter ? t('Press Enter to look it up as a barcode.') : t('Add products to start selling.')}
+              </Empty>
+            }
+          >
+            {(d) => (
+              <div className="tiles">
+                {d.content.map((p) => {
+                  const left = stockOf(p);
+                  const out = p.trackStock && left <= 0 && !business.allowNegativeStock;
+                  const count = inCart(p.id);
                   return (
-                    <tr key={l.product.id} className={short ? 'row-warn' : ''}>
-                      <td>
-                        {l.product.name}
-                        <div className="muted small">
-                          {l.product.barcode ?? t('no barcode')} · {t('{n} in stock', { n: l.product.stockQuantity })}
-                          {short && <strong className="text-bad"> · {t('not enough stock')}</strong>}
-                        </div>
-                      </td>
-                      <td className="num">{fmt(l.product.sellingPrice)}</td>
-                      <td className="center qty-cell">
-                        <button className="btn btn-small" aria-label={t('Decrease')} onClick={() => updateLine(l.product.id, { quantity: Math.max(1, l.quantity - 1) })}>
-                          −
-                        </button>
-                        <input
-                          className="qty-input"
-                          type="number"
-                          min={1}
-                          step={1}
-                          inputMode="numeric"
-                          value={Number.isNaN(l.quantity) ? '' : l.quantity}
-                          onChange={(e) => updateLine(l.product.id, { quantity: Math.floor(Number(e.target.value)) })}
-                          onKeyDown={(e) => e.key === 'Enter' && focusScan()}
-                          aria-label={t('Quantity')}
-                        />
-                        <button className="btn btn-small" aria-label={t('Increase')} onClick={() => updateLine(l.product.id, { quantity: l.quantity + 1 })}>
-                          +
-                        </button>
-                      </td>
-                      {business.discountsEnabled && (
-                        <td className="num">
-                          <input
-                            className="disc-input"
-                            type="number"
-                            min={0}
-                            step="0.01"
-                            inputMode="decimal"
-                            placeholder="0.00"
-                            value={l.discount}
-                            onChange={(e) => updateLine(l.product.id, { discount: e.target.value })}
-                            onKeyDown={(e) => e.key === 'Enter' && focusScan()}
-                            aria-label={t('Discount')}
-                          />
-                        </td>
-                      )}
-                      <td className="num">{fmt(fromCents(lt.taxCents))}</td>
-                      <td className="num strong">{fmt(fromCents(lt.totalCents))}</td>
-                      <td>
-                        <button className="btn btn-small btn-ghost" onClick={() => (removeLine(l.product.id), focusScan())} aria-label={t('Remove {name}', { name: l.product.name })}>
-                          {t('Remove')}
-                        </button>
-                      </td>
-                    </tr>
+                    <button key={p.id} className={'tile' + (out ? ' out' : '')} style={{ '--tile': tileColor(p.category) } as CSSProperties} onClick={() => (addProduct(p), setCode(''))}>
+                      <span className="name">{p.name}</span>
+                      <span className="meta">
+                        <strong>{fmt(p.sellingPrice)}</strong>
+                        {p.trackStock && <span className={'stock' + (out ? ' text-bad' : '')}>{out ? t('None left') : t('{n} left', { n: left })}</span>}
+                      </span>
+                      {count > 0 && <span className="in-cart">{count}</span>}
+                    </button>
                   );
                 })}
-              </tbody>
-            </table>
+              </div>
+            )}
+          </DataState>
+        </div>
+      </section>
+
+      {itemCount > 0 && (
+        <button className="cart-bar" onClick={() => setCartOpen(true)}>
+          <span>{t('{n} items', { n: itemCount })}</span>
+          <span>{fmt(fromCents(totals.totalCents))}</span>
+        </button>
+      )}
+      <aside className={'cart' + (cartOpen ? ' open' : '')} aria-label={t('Cart')}>
+        <div className="cart-top">
+          {cartOpen && (
+            <button className="btn btn-ghost btn-small" onClick={() => setCartOpen(false)}>
+              <Icon name="back" size={16} /> {t('Keep adding')}
+            </button>
+          )}
+          <CustomerPicker value={customer} onChange={(c) => (setCustomer(c), focusScan())} />
+        </div>
+        <div className="cart-lines">
+          {lines.length === 0 ? (
+            <Empty compact>{t('Scan an item or tap a product to start a sale.')}</Empty>
+          ) : (
+            lines.map((l, idx) => {
+              const lt = lineTotals(calcLines[idx], business.pricesIncludeTax);
+              const short = l.product.trackStock && !business.allowNegativeStock && l.quantity > stockOf(l.product);
+              return (
+                <div key={l.product.id} className={'cart-line' + (short ? ' short' : '')}>
+                  <div className="cart-line-top">
+                    <span>{l.product.name}</span>
+                    <span>{fmt(fromCents(lt.totalCents))}</span>
+                  </div>
+                  <div className="muted small">
+                    {t('{price} each', { price: fmt(l.product.sellingPrice) })}
+                    {l.product.trackStock && ` · ${t('{n} in stock', { n: stockOf(l.product) })}`}
+                    {short && <strong className="text-bad"> · {t('not enough stock')}</strong>}
+                  </div>
+                  <div className="cart-line-bottom">
+                    <span className="stepper">
+                      <button aria-label={t('Decrease')} onClick={() => updateLine(l.product.id, { quantity: Math.max(1, l.quantity - 1) })}>
+                        <Icon name="minus" size={15} />
+                      </button>
+                      <input
+                        type="number"
+                        min={1}
+                        step={1}
+                        inputMode="numeric"
+                        value={l.quantity || ''}
+                        onChange={(e) => updateLine(l.product.id, { quantity: Math.floor(Number(e.target.value)) })}
+                        onKeyDown={(e) => e.key === 'Enter' && focusScan()}
+                        aria-label={t('Quantity')}
+                      />
+                      <button aria-label={t('Increase')} onClick={() => updateLine(l.product.id, { quantity: l.quantity + 1 })}>
+                        <Icon name="plus" size={15} />
+                      </button>
+                    </span>
+                    {business.discountsEnabled && (
+                      <input
+                        className="disc-input"
+                        type="number"
+                        min={0}
+                        step="0.01"
+                        inputMode="decimal"
+                        placeholder={t('Discount')}
+                        value={l.discount}
+                        onChange={(e) => updateLine(l.product.id, { discount: e.target.value })}
+                        onKeyDown={(e) => e.key === 'Enter' && focusScan()}
+                        aria-label={t('Discount')}
+                      />
+                    )}
+                    <span className="grow" />
+                    <button className="icon-btn" onClick={() => (removeLine(l.product.id), focusScan())} aria-label={t('Remove {name}', { name: l.product.name })}>
+                      <Icon name="trash" size={17} />
+                    </button>
+                  </div>
+                </div>
+              );
+            })
           )}
         </div>
-      </div>
-      <aside className="checkout-side card">
-        <CustomerPicker value={customer} onChange={(c) => (setCustomer(c), focusScan())} />
-        <dl className="totals">
-          <dt>{t('Subtotal')}</dt>
-          <dd>{fmt(fromCents(totals.subtotalCents))}</dd>
-          {totals.discountCents > 0 && (
-            <>
-              <dt>{t('Discounts')}</dt>
-              <dd>−{fmt(fromCents(totals.discountCents))}</dd>
-            </>
-          )}
-          <dt>
-            {t(business.taxLabel)}
-            {business.pricesIncludeTax ? ` (${t('included')})` : ''}
-          </dt>
-          <dd>{fmt(fromCents(totals.taxCents))}</dd>
-          <dt className="grand">{t('Total')}</dt>
-          <dd className="grand">{fmt(fromCents(totals.totalCents))}</dd>
-        </dl>
-        <div className="muted small">{t('{n} items', { n: lines.reduce((s, l) => s + (l.quantity || 0), 0) })}</div>
-        <button className="btn btn-primary btn-xl btn-block" disabled={lines.length === 0 || invalidLine} onClick={() => setPaying(true)}>
-          {t('Pay')} <span className="kbd">F8</span>
-        </button>
-        <div className="btn-row">
-          <button className="btn grow" disabled={lines.length === 0} onClick={() => setParking(true)}>
-            {t('Park sale')}
+        <div className="cart-foot">
+          <dl className="totals">
+            <dt>{t('Subtotal')}</dt>
+            <dd>{fmt(fromCents(totals.subtotalCents))}</dd>
+            {totals.discountCents > 0 && (
+              <>
+                <dt>{t('Discounts')}</dt>
+                <dd>−{fmt(fromCents(totals.discountCents))}</dd>
+              </>
+            )}
+            <dt>
+              {t(business.taxLabel)}
+              {business.pricesIncludeTax ? ` (${t('included')})` : ''}
+            </dt>
+            <dd>{fmt(fromCents(totals.taxCents))}</dd>
+            <dt className="grand">{t('Total')}</dt>
+            <dd className="grand">{fmt(fromCents(totals.totalCents))}</dd>
+          </dl>
+          <button className="btn btn-primary btn-xl btn-block" disabled={lines.length === 0 || invalidLine || locked} onClick={() => setPaying(true)}>
+            {t('Pay')} <span className="kbd">F8</span>
           </button>
-          <button className="btn grow" disabled={parked.length === 0} onClick={() => setShowParked(true)}>
-            {t('Parked ({n})', { n: parked.length })}
-          </button>
+          <div className="cart-tools">
+            {business.discountsEnabled && (
+              <button className="btn" disabled={lines.length === 0} onClick={() => setDiscounting(true)}>
+                {t('Discount')}
+              </button>
+            )}
+            <button className="btn" disabled={lines.length === 0} onClick={() => setParking(true)}>
+              {t('Hold')}
+            </button>
+            <button className="btn" disabled={parked.length === 0} onClick={() => setShowParked(true)}>
+              {t('Held ({n})', { n: parked.length })}
+            </button>
+            <button className="btn" disabled={lines.length === 0} onClick={() => newSale()}>
+              {t('Clear')}
+            </button>
+          </div>
         </div>
-        <button className="btn btn-block" disabled={lines.length === 0} onClick={() => newSale()}>
-          {t('Clear sale')}
-        </button>
       </aside>
+
+      {discounting && (
+        <FormModal
+          title={t('Discount on the whole sale')}
+          submitLabel={t('Apply')}
+          intro={t('Spread over the items, so refunds later come out right. It replaces discounts already typed.')}
+          fields={[{ name: 'percent', label: t('Percent off'), type: 'number', max: 100, required: true, placeholder: '10' }]}
+          onClose={() => setDiscounting(false)}
+          onSubmit={async (v) => {
+            const pct = Math.min(100, Math.max(0, Number(v.percent)));
+            setLines((prev) =>
+              prev.map((l) => {
+                const off = Math.round((toCents(l.product.sellingPrice) * l.quantity * pct) / 100);
+                return { ...l, discount: off > 0 ? fromCents(off).toFixed(2) : '' };
+              }),
+            );
+            setDiscounting(false);
+          }}
+        />
+      )}
 
       {cameraOpen && (
         <CameraScanner
@@ -446,9 +547,9 @@ export default function CheckoutPage() {
       {parking && <ParkModal onClose={() => setParking(false)} onPark={park} suggested={customer?.name ?? ''} />}
 
       {showParked && (
-        <Modal title={t('Parked sales')} onClose={() => setShowParked(false)}>
+        <Modal title={t('Held sales')} onClose={() => setShowParked(false)}>
           {parked.length === 0 ? (
-            <div className="state empty">{t('No parked sales.')}</div>
+            <div className="state empty">{t('No held sales.')}</div>
           ) : (
             <div className="choice-list">
               {parked.map((p) => {
@@ -463,7 +564,7 @@ export default function CheckoutPage() {
                       <span className="muted small">
                         {' '}
                         · {t('{n} items', { n: p.lines.reduce((n, l) => n + l.quantity, 0) })} · {fmt(fromCents(pt.totalCents))} ·{' '}
-                        {t('parked {when}', { when: formatDateTime(p.parkedAt, business.timezone) })}
+                        {t('held {when}', { when: formatDateTime(p.parkedAt, business.timezone) })}
                       </span>
                     </span>
                     <span className="row-actions">
@@ -480,7 +581,7 @@ export default function CheckoutPage() {
             </div>
           )}
           <p className="muted small">
-            {t('Parked sales are kept on this device only.')} {lines.length > 0 && t('Resuming parks the sale on screen.')}
+            {t('Held sales are kept on this device only.')} {lines.length > 0 && t('Bringing one back holds the sale on screen.')}
           </p>
         </Modal>
       )}
@@ -506,6 +607,8 @@ export default function CheckoutPage() {
               setCustomer(null);
               setRequestId(uuid());
               setNotice(null);
+              setCartOpen(false);
+              tiles.reload();
             } catch (err) {
               if (err instanceof ApiError && err.code === 'PRICE_CHANGED') {
                 await refreshPrices().catch(() => {});
@@ -544,7 +647,7 @@ function ParkModal({ onClose, onPark, suggested }: { onClose: () => void; onPark
   const t = useT();
   const [label, setLabel] = useState(suggested);
   return (
-    <Modal title={t('Park this sale')} onClose={onClose}>
+    <Modal title={t('Hold this sale')} onClose={onClose}>
       <form
         className="form"
         onSubmit={(e) => {
@@ -559,11 +662,21 @@ function ParkModal({ onClose, onPark, suggested }: { onClose: () => void; onPark
           <button type="button" className="btn" onClick={onClose}>
             {t('Cancel')}
           </button>
-          <button className="btn btn-primary">{t('Park sale')}</button>
+          <button className="btn btn-primary">{t('Hold sale')}</button>
         </div>
       </form>
     </Modal>
   );
+}
+
+/** The amount itself and the notes a customer is likely to hand over for it. */
+function cashOffers(totalCents: number): number[] {
+  const offers = new Set([totalCents]);
+  for (const step of [500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 500000, 1000000]) {
+    const up = Math.ceil(totalCents / step) * step;
+    if (up > totalCents && up <= totalCents * 2.5 && offers.size < 5) offers.add(up);
+  }
+  return [...offers];
 }
 
 interface PaymentRow {
@@ -586,7 +699,7 @@ function PaymentModal({
   const business = useBusiness();
   const t = useT();
   const fmt = money(business);
-  const [rows, setRows] = useState<PaymentRow[]>([{ method: 'CASH', amount: fromCents(totalCents).toFixed(2), reference: '' }]);
+  const [rows, setRows] = useState<PaymentRow[]>(() => [{ method: moneyMethods(business)[0], amount: fromCents(totalCents).toFixed(2), reference: '' }]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submitting = useRef(false);
@@ -598,7 +711,7 @@ function PaymentModal({
     customer && customer.creditLimit !== undefined && customer.creditLimit !== null
       ? Math.max(toCents(customer.creditLimit) - toCents(customer.balance ?? 0), 0)
       : null;
-  const methods: PaymentMethod[] = creditAvailableCents !== null ? [...immediateMethods, 'CREDIT'] : immediateMethods;
+  const methods: PaymentMethod[] = creditAvailableCents !== null ? [...moneyMethods(business), 'CREDIT'] : moneyMethods(business);
   const creditCents = parsed.filter((p) => p.method === 'CREDIT').reduce((n, p) => n + Math.max(p.amountCents, 0), 0);
   const creditError =
     creditCents > 0 && creditAvailableCents !== null && creditCents > creditAvailableCents
@@ -632,22 +745,37 @@ function PaymentModal({
         <div className="due">
           {t('Amount due')} <strong>{fmt(fromCents(totalCents))}</strong>
         </div>
-        <div className="quick-pay">
-          {methods.map((m) => (
-            <button type="button" key={m} className="btn" onClick={() => payAll(m)}>
-              {t('All by {method}', { method: t(paymentLabels[m]).toLowerCase() })}
-            </button>
-          ))}
-        </div>
+        {rows.length === 1 && (
+          <div className="pay-methods" role="group" aria-label={t('Paid by')}>
+            {methods.map((m) => (
+              <button type="button" key={m} className={'btn' + (rows[0].method === m ? ' active' : '')} aria-pressed={rows[0].method === m} onClick={() => payAll(m)}>
+                {t(paymentLabels[m])}
+              </button>
+            ))}
+          </div>
+        )}
+        {rows.length === 1 && rows[0].method === 'CASH' && (
+          <div className="quick-cash" role="group" aria-label={t('Cash received')}>
+            {cashOffers(totalCents).map((c) => (
+              <button type="button" key={c} className="btn btn-small" onClick={() => setRow(0, { amount: fromCents(c).toFixed(2) })}>
+                {c === totalCents ? t('Exact') : fmt(fromCents(c))}
+              </button>
+            ))}
+          </div>
+        )}
         {rows.map((r, i) => (
           <div className="pay-row" key={i}>
-            <select value={r.method} onChange={(e) => setRow(i, { method: e.target.value as PaymentMethod })} aria-label={t('Method')}>
-              {methods.map((m) => (
-                <option key={m} value={m}>
-                  {t(paymentLabels[m])}
-                </option>
-              ))}
-            </select>
+            {rows.length > 1 ? (
+              <select value={r.method} onChange={(e) => setRow(i, { method: e.target.value as PaymentMethod })} aria-label={t('Method')}>
+                {methods.map((m) => (
+                  <option key={m} value={m}>
+                    {t(paymentLabels[m])}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <strong>{r.method === 'CASH' ? t('Cash received') : t('Amount')}</strong>
+            )}
             <input
               type="number"
               min="0.01"
@@ -670,13 +798,10 @@ function PaymentModal({
             )}
           </div>
         ))}
-        <div className="split-add">
-          {t('Split payment:')}
-          {methods.map((m) => (
-            <button type="button" key={m} className="btn btn-small" onClick={() => addRow(m)}>
-              + {t(paymentLabels[m])}
-            </button>
-          ))}
+        <div>
+          <button type="button" className="btn btn-small btn-ghost" onClick={() => addRow(methods.find((m) => !rows.some((r) => r.method === m)) ?? methods[0])}>
+            <Icon name="plus" size={15} /> {t('Split between two ways of paying')}
+          </button>
         </div>
         <dl className="totals">
           <dt>{t('Received')}</dt>

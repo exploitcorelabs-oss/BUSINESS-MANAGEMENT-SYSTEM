@@ -23,11 +23,31 @@ immediately, not when the token expires.
 | `sale` | Checkout, payments, receipts, refunds, sales search |
 | `customer` | Customers |
 | `report` | SQL reports and CSV export |
+| `credit` | Customer credit ledger and repayments |
+| `accounting` | Chart of accounts, ledger posting, journal, statements, reconciliation |
+| `branch` | Branches and warehouses, the branch of the current request |
+| `purchasing` | Suppliers, orders, goods receipts, supplier invoices, payments, returns |
+| `crm` | Contacts, notes and follow-ups |
+| `hr` | Employees, attendance, leave, payroll |
+| `expense`, `shift` | Expenses; cash drawer shifts |
+| `dashboard`, `notification`, `search` | Read-only views across modules |
+| `module` | Which modules a business has on; blocks writes to the others |
+| `mail` | Password reset and email confirmation messages |
 | `audit` | Append-only audit log |
 | `seed` | Demo data for development |
 | `common` | Errors, paging, money rounding, date ranges, CSV |
 
 ## Key design decisions
+
+**One ledger.** Every sale, refund, purchase, payment, expense, stock change and payroll posts a balanced journal entry
+in the same transaction. A deferred database constraint rejects an entry that does not balance. Entries are reversed,
+never edited. Stock in the books equals stock on hand × cost price.
+
+**Branches.** The client sends the chosen branch in `X-Branch-Id`; the server checks that it belongs to the business and
+that the user may work there. `branch_stock` holds quantities per location, `products.stock_quantity` the total.
+
+**Permissions.** Roles map to permissions stored per business. They are loaded with the user on every request, so a
+change takes effect at once.
 
 **Multi-business ready.** Every business-owned row has `business_id`, and every query filters by the signed-in
 user's business, taken from the server-side user record, never from request input. Barcode uniqueness is per
@@ -81,14 +101,12 @@ same arithmetic in integer cents (BigInt) so the displayed total equals the stor
 - Discounts are amounts per line, and can be turned off in settings.
 - One email belongs to one account across the system (an email cannot be used in two businesses).
 - Cashiers can add customers at checkout but cannot edit them; customer purchase history is visible to all roles
-  (cashiers see only purchases they rang up). Credit sales and outstanding balances are not implemented.
+  (cashiers see only purchases they rang up).
 - The login attempt limiter is in memory per instance; behind several instances use a shared store.
 - Receipt printing uses the browser print dialog; direct ESC/POS printer integration is not included.
 
 ## Extending
 
-- **Branches:** add `branch_id` to sales and stock movements and a per-branch stock table; the movement ledger is
-  already the source of truth for stock changes.
 - **Offline mode:** `client_request_id` already makes sale submission idempotent, which is the basis for queuing
   sales offline and replaying them.
 - **Accounting integrations:** the audit log and the immutable sales/refund ledgers can be exported or streamed.

@@ -8,6 +8,7 @@ import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -44,6 +45,10 @@ public class Sale {
     private BigDecimal refundedTotal;
     private boolean pricesIncludeTax;
     private String note;
+    private Long branchId;
+    @Enumerated(EnumType.STRING)
+    private SaleKind kind = SaleKind.COUNTER;
+    private LocalDate dueDate;
 
     @Column(updatable = false)
     private Instant createdAt;

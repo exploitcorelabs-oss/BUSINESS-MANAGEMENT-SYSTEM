@@ -10,7 +10,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/purchase-orders")
-@PreAuthorize("hasAnyRole('OWNER','MANAGER')")
+@PreAuthorize("hasAuthority('PURCHASING')")
 public class PurchaseOrderController {
     private final PurchaseOrderService orders;
 

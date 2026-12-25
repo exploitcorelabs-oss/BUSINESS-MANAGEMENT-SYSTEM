@@ -1,8 +1,13 @@
 import type { Lang } from '../i18n/core';
-export type Role = 'OWNER' | 'MANAGER' | 'CASHIER';
-export type PaymentMethod = 'CASH' | 'CARD' | 'MOBILE_MONEY' | 'CREDIT';
+export type Role = 'OWNER' | 'MANAGER' | 'CASHIER' | 'SALESPERSON' | 'STOCK_KEEPER' | 'ACCOUNTANT';
+export type Permission =
+  | 'DASHBOARD' | 'SALES_CREATE' | 'SALES_VIEW_ALL' | 'SALES_REFUND' | 'SALES_DOCUMENTS' | 'PRODUCTS_MANAGE' | 'COSTS_VIEW'
+  | 'INVENTORY_MANAGE' | 'PURCHASING' | 'SUPPLIER_PAYMENTS' | 'CUSTOMERS_MANAGE' | 'EXPENSES' | 'ACCOUNTING' | 'REPORTS'
+  | 'HR' | 'PAYROLL' | 'SHIFTS_MANAGE' | 'AUDIT';
+export type ModuleKey = 'POS' | 'INVOICING' | 'INVENTORY' | 'PURCHASING' | 'CRM' | 'EXPENSES' | 'ACCOUNTING' | 'HR' | 'BRANCHES';
+export type PaymentMethod = 'CASH' | 'CARD' | 'MOBILE_MONEY' | 'BANK' | 'CREDIT';
 export type SaleStatus = 'COMPLETED' | 'PARTIALLY_REFUNDED' | 'REFUNDED';
-export type MovementType = 'INITIAL' | 'SALE' | 'REFUND' | 'RECEIVE' | 'ADJUSTMENT';
+export type MovementType = 'INITIAL' | 'SALE' | 'REFUND' | 'RECEIVE' | 'ADJUSTMENT' | 'TRANSFER_OUT' | 'TRANSFER_IN' | 'PURCHASE_RETURN';
 
 // Money arrives as JSON numbers with two decimals; it is converted to integer cents for any arithmetic.
 export type Amount = number;
@@ -31,6 +36,29 @@ export interface Business {
   phone?: string;
   receiptFooter?: string;
   requireOpenShift: boolean;
+  businessType: string;
+  businessSize: string;
+  email?: string;
+  /** A data URL. */
+  logo?: string;
+  modules: ModuleKey[];
+  paymentMethods: PaymentMethod[];
+  receiptShowLogo: boolean;
+  receiptShowTax: boolean;
+  invoiceTermsDays: number;
+  onboardingCompleted: boolean;
+}
+
+export interface Branch {
+  id: number;
+  name: string;
+  code: string;
+  type: 'STORE' | 'WAREHOUSE';
+  address?: string;
+  phone?: string;
+  isDefault: boolean;
+  active: boolean;
+  staffCount?: number;
 }
 
 export interface User {
@@ -43,6 +71,12 @@ export interface User {
   /** Interface language the user picked; absent until they pick one. */
   language?: Lang;
   createdAt: string;
+  username?: string;
+  /** Set when the user works in one branch only. */
+  branchId?: number;
+  emailVerified: boolean;
+  twoFactorEnabled: boolean;
+  mutedNotifications: string[];
 }
 
 export interface LoginResponse {
@@ -50,6 +84,7 @@ export interface LoginResponse {
   expiresAt: string;
   user: User;
   business: Business;
+  permissions: Permission[];
 }
 
 export interface Product {
@@ -67,6 +102,15 @@ export interface Product {
   version: number;
   createdAt: string;
   updatedAt: string;
+  sku?: string;
+  unit?: string;
+  description?: string;
+  trackStock: boolean;
+  trackBatches: boolean;
+  familyId?: number;
+  variantLabel?: string;
+  /** Stock in the branch being worked in; stockQuantity covers every branch. */
+  branchStock?: number;
 }
 
 export interface Customer {
@@ -80,6 +124,10 @@ export interface Customer {
   /** What the customer owes; negative means the business owes them. */
   balance: Amount;
   createdAt: string;
+  company?: string;
+  address?: string;
+  taxNumber?: string;
+  segment?: string;
 }
 
 export interface SaleSummary {
@@ -94,6 +142,7 @@ export interface SaleSummary {
   total: Amount;
   refundedTotal: Amount;
   paymentMethods: PaymentMethod[];
+  kind: 'COUNTER' | 'INVOICE';
 }
 
 export interface SaleItem {
@@ -167,6 +216,10 @@ export interface SaleDetail {
   payments: Payment[];
   refunds: Refund[];
   business: Business;
+  kind: 'COUNTER' | 'INVOICE';
+  dueDate?: string;
+  branch?: { name: string; address?: string; phone?: string };
+  customer?: { name: string; company?: string; address?: string; phone?: string; email?: string; taxNumber?: string };
 }
 
 export interface Movement {
@@ -267,7 +320,7 @@ export interface ApiErrorBody {
 }
 
 // Customer accounts (credit)
-export type LedgerType = 'CREDIT_SALE' | 'PAYMENT' | 'REFUND';
+export type LedgerType = 'CREDIT_SALE' | 'PAYMENT' | 'REFUND' | 'OPENING';
 
 export interface LedgerEntry {
   id: number;
@@ -355,6 +408,8 @@ export interface Supplier {
   notes?: string;
   active: boolean;
   openOrders: number;
+  balance: Amount;
+  paymentDays: number;
   createdAt: string;
 }
 
@@ -376,6 +431,7 @@ export interface PurchaseOrder {
   supplierId: number;
   supplierName: string;
   supplierPhone?: string;
+  branchName?: string;
   status: PurchaseOrderStatus;
   expectedDate?: string;
   note?: string;
@@ -429,6 +485,7 @@ export interface Shift {
     cashSales: Amount;
     cardSales: Amount;
     mobileMoneySales: Amount;
+    bankSales: Amount;
     creditSales: Amount;
     cashRefunds: Amount;
     cashDebtRepayments: Amount;

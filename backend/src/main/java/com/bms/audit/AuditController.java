@@ -19,7 +19,7 @@ import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/audit-logs")
-@PreAuthorize("hasRole('OWNER')")
+@PreAuthorize("hasAuthority('AUDIT')")
 public class AuditController {
     private final AuditLogRepository repo;
     private final UserRepository users;

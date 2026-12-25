@@ -1,7 +1,14 @@
 package com.bms.security;
 
-/** The signed-in user, resolved from the database on every request so role changes and deactivation apply at once. */
-public record AuthUser(Long userId, Long businessId, Role role, String email, String fullName) {
+import java.util.Set;
+
+/**
+ * The signed-in user, resolved from the database on every request so role changes and deactivation apply at once.
+ * branchId is set when the user may work in one branch only.
+ */
+public record AuthUser(Long userId, Long businessId, Role role, String email, String fullName, Long branchId,
+                       Set<Permission> permissions) {
     public boolean isOwner() { return role == Role.OWNER; }
-    public boolean isManagerOrOwner() { return role == Role.OWNER || role == Role.MANAGER; }
+
+    public boolean can(Permission p) { return permissions.contains(p); }
 }

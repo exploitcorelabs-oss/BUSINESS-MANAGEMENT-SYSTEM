@@ -26,11 +26,21 @@ public class Product extends BaseTimestamps {
     private int lowStockThreshold;
     private BigDecimal taxRate;
     private boolean active;
+    private String sku;
+    private String unit = "pcs";
+    private String description;
+    /** False for services: they are sold but never counted. */
+    private boolean trackStock = true;
+    /** Ask for a batch number and expiry date when stock arrives. */
+    private boolean trackBatches;
+    /** Products that are variants of the same thing share a family. */
+    private Long familyId;
+    private String variantLabel;
 
     @Version
     private long version;
 
     public boolean isLowStock() {
-        return stockQuantity <= lowStockThreshold;
+        return trackStock && stockQuantity <= lowStockThreshold;
     }
 }

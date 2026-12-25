@@ -1,9 +1,9 @@
-# BMS: business management and sales
+# BMS: business management system
 
-A point-of-sale and back-office system for small and growing businesses. Staff add products by scanning
-barcodes, sell by scanning at checkout, and every sale, payment, refund and stock change is recorded.
+One system for shops, wholesalers, restaurants, pharmacies, salons and service businesses: selling, stock, buying,
+accounts, customers, staff and reports, for one location or many. A business turns on only the modules it needs.
 
-- **Frontend:** React 19 + TypeScript (Vite), responsive for desktop and tablet
+- **Frontend:** React 19 + TypeScript (Vite), with layouts for desktop, tablet and phone, in English and Swahili
 - **Backend:** Java 21, Spring Boot 3.5, Spring Security (JWT), JPA
 - **Database:** PostgreSQL 16 with Flyway migrations
 - **Local stack:** Docker Compose
@@ -12,42 +12,42 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it fits together and th
 
 ## Features
 
-| Area | What you get |
+| Module | What you get |
 | --- | --- |
-| Sign-in and setup | Create a business and its owner account; email + password sign-in; owner manages users and roles |
-| Products | Add, edit, search, archive and restore; barcode unique per business; scanning a known barcode shows the existing product; products without barcodes |
-| Camera scanning | Scan with a phone, tablet or laptop camera at checkout (continuous), on the product form, in product search and to receive stock (needs HTTPS, see below) |
-| Checkout | Scanner-ready input that stays focused; repeat scans increase quantity; quantity edits, line discounts, removal; unknown-barcode quick add; F8 to pay |
-| Payments | Cash, card and mobile money; split payments; change calculated for cash; duplicate-submit protection |
-| Receipts | Sequential receipt numbers per business; printable receipt (80 mm friendly) |
-| Sales history | Search by receipt number, date, cashier, payment method, status; full detail of items, payments and refunds |
-| Refunds | Owner or manager refunds some or all items with a reason; restock only items marked sellable |
-| Inventory | Automatic deduction on sale; receive stock and adjustments with a required reason; full movement history; low-stock alerts |
-| Customers | Optional at checkout (walk-in by default); name, phone, email; purchase history |
-| Reports | Date-filtered totals and transaction count, payments by method, refunds, sales by product, daily totals, stock and low-stock list, estimated gross profit; CSV export |
-| Audit | Product changes, stock movements, sales, refunds, settings and user/role changes; history tables are append-only |
-| Credit sales (deni) | Sell on a customer's account within a credit limit an owner or manager sets; record repayments by cash, card or mobile money; refunds to the account; printable statement; list of who owes money with aging (0–30, 31–60, 61–90, 90+ days) |
-| Park a sale | Put a cart on hold with a name, serve the next customer, resume later (kept on the device); prices are refreshed on resume |
-| Expenses | Record expenses by category, method and payee; void with a reason instead of deleting; totals by category; reports show estimated net profit |
-| Purchasing | Suppliers; purchase orders received all at once or in parts, adding stock and optionally updating cost prices; reorder suggestions from the last 30 days of sales, low-stock levels and stock already on order |
-| Cash drawer | Open a shift with a float, record cash in and out, close by counting the drawer; expected cash and shortage or overage worked out; optional setting to require an open shift before selling |
+| Sign-in | Email or username, "keep me signed in", forgotten password, email confirmation, two-step sign-in with recovery codes, guided setup for a new business |
+| Dashboard | Revenue, profit, expenses and cash compared with the days before; what needs attention; best sellers, branches, staff and payment methods |
+| Point of sale | Tiles with categories, barcode scanner or camera, line and whole-sale discounts, split payments, change, hold and resume, refunds, printed receipts, cash drawer shifts |
+| Sales | Quotations, customer orders and invoices with due dates; one turns into the next |
+| Customers | Contacts, groups, notes and follow-ups, credit limits, statements, who owes what by age |
+| Stock | Per location; variants, batches and expiry dates, stock counts, transfers, spreadsheet import, full movement history, low-stock alerts |
+| Purchasing | Reorder suggestions, purchase orders, goods received in parts, supplier invoices, payments, returns and balances |
+| Accounting | Double-entry ledger that every transaction posts to; chart of accounts, journal, bank reconciliation, profit and loss, balance sheet, cash flow, trial balance; expenses |
+| Staff | Employees, departments, clock in and out, attendance, leave, monthly payroll with payslips |
+| Reports | 26 reports with period and branch filters, charts, print and CSV |
+| Settings | Company details, tax, receipts, payment methods, modules, branches and warehouses, users, permissions per role, audit log |
 
 ### Roles
 
-| | Owner | Manager | Cashier |
-| --- | :-: | :-: | :-: |
-| Make sales, take payments | ✓ | ✓ | ✓ |
-| See sales history | all | all | own sales only |
-| Add customers | ✓ | ✓ | ✓ |
-| Products, stock, refunds, reports | ✓ | ✓ | |
-| Cost prices | ✓ | ✓ | hidden |
-| Take credit repayments, open and close own cash drawer shift | ✓ | ✓ | ✓ |
-| Allow credit and set limits, debtors list | ✓ | ✓ | |
-| Expenses, suppliers, purchase orders | ✓ | ✓ | |
-| Business settings, users, audit log | ✓ | | |
+A new business starts with six roles. The owner can do everything; what the other five may do can be changed under
+Settings, Roles and permissions.
 
-Permissions are enforced by the API on every request (URL rules and method checks); the web app only hides what a
+| Role | Usual work |
+| --- | --- |
+| Owner | Everything, including settings, users and the audit log |
+| Manager | Runs the day: sales, stock, purchasing, staff and reports |
+| Cashier | Sells and takes payments; sees only their own sales, never cost prices |
+| Salesperson | Quotations, orders, invoices and customers |
+| Stock keeper | Products, counts, transfers and goods received |
+| Accountant | Books, invoices, expenses, supplier payments, payroll and reports |
+
+A user can also be tied to one branch. The API checks all of this on every request; the web app only hides what a
 role cannot use.
+
+### Upgrading an existing installation
+
+The backend upgrades the database when it starts (migration `V5`). It puts existing stock and sales in a first branch and posts past sales, refunds,
+expenses and stock to the new ledger. Users, passwords and history are kept. **Make a backup first**
+(`scripts/backup-db.sh`), as with any upgrade.
 
 ## Quick start with Docker Compose
 
@@ -108,6 +108,8 @@ Backend environment variables:
 | `REGISTRATION_ENABLED` | `true` | Whether anyone can create a new business from the sign-in page |
 | `SEED_DEMO_DATA` | `false` | Create the demo business when the database is empty |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` | Comma-separated origins allowed to call the API directly |
+| `APP_URL` | `http://localhost:3000` | Address of the web app, used in links in emails |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` | none | Mail server for password resets and email confirmation. Without it, an owner sets new passwords |
 | `PORT` | `8080` | HTTP port |
 
 In Docker Compose the web app's nginx proxies `/api` to the backend, so the browser uses a single origin.
@@ -145,7 +147,7 @@ certificate (for example Caddy or nginx with Let's Encrypt) in front of port 300
 
 ```bash
 cd backend && mvn test        # API tests against the bms_test database (TEST_DB_URL to override)
-cd frontend && npm test       # checkout arithmetic and payment rules
+cd frontend && npm test       # money arithmetic, CSV import, translations
 cd frontend && npm run build  # type check and production build
 ```
 
@@ -175,7 +177,13 @@ scripts/    Database backup and restore
 docs/       Architecture notes and assumptions
 ```
 
-## Not in this MVP
+## Not connected or not included
 
-Multi-branch inventory, accounting and marketplace integrations, commissions, approval workflows, offline mode and
-credit sales (customer balances) are out of scope. See the architecture notes for how the design leaves room for them.
+- **Subscription billing**, **card terminals**, **M-Pesa** and **bank feeds** are not connected. Payments are recorded,
+  not charged, and the screens say so.
+- Notifications appear inside the app; they are not sent by email or SMS.
+- Payroll does not work out income tax or social security. Enter those amounts as deductions.
+- Held sales stay on the device where they were made, and selling needs a connection.
+- Stock is counted in whole units, so goods cannot be sold by fractions of a kilo.
+
+[docs/ROADMAP.md](docs/ROADMAP.md) has the reasoning behind these limits.

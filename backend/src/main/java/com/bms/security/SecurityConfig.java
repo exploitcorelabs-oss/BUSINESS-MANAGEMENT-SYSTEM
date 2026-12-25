@@ -36,19 +36,32 @@ public class SecurityConfig {
                 .cors(cors -> {})
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/register").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/login/2fa", "/api/auth/register",
+                                "/api/auth/forgot-password", "/api/auth/reset-password", "/api/auth/verify-email").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/config").permitAll()
                         .requestMatchers("/actuator/health/**", "/actuator/health", "/actuator/info").permitAll()
-                        // Role rules are checked here, before request bodies are read, and again on each
-                        // controller method with @PreAuthorize.
-                        .requestMatchers("/api/users/**", "/api/audit-logs/**").hasRole("OWNER")
-                        .requestMatchers(HttpMethod.PUT, "/api/business").hasRole("OWNER")
-                        .requestMatchers("/api/reports/**", "/api/inventory/**", "/api/expenses/**",
-                                "/api/suppliers/**", "/api/purchase-orders/**", "/api/customers/debtors")
-                        .hasAnyRole("OWNER", "MANAGER")
-                        .requestMatchers(HttpMethod.POST, "/api/products", "/api/products/**").hasAnyRole("OWNER", "MANAGER")
-                        .requestMatchers(HttpMethod.PUT, "/api/products/**", "/api/customers/**").hasAnyRole("OWNER", "MANAGER")
-                        .requestMatchers(HttpMethod.POST, "/api/sales/*/refunds").hasAnyRole("OWNER", "MANAGER")
+                        // The main rules are checked here, before request bodies are read, and again on each
+                        // controller method with @PreAuthorize. Permissions come from the user's role.
+                        .requestMatchers("/api/users/**", "/api/roles/**").hasRole("OWNER")
+                        .requestMatchers(HttpMethod.PUT, "/api/business/**").hasRole("OWNER")
+                        .requestMatchers("/api/audit-logs/**").hasAuthority("AUDIT")
+                        .requestMatchers("/api/dashboard/**").hasAuthority("DASHBOARD")
+                        .requestMatchers("/api/reports/**").hasAuthority("REPORTS")
+                        .requestMatchers("/api/inventory/**", "/api/transfers/**").hasAuthority("INVENTORY_MANAGE")
+                        .requestMatchers("/api/expenses/**").hasAuthority("EXPENSES")
+                        .requestMatchers("/api/suppliers/**", "/api/purchase-orders/**", "/api/bills/**",
+                                "/api/purchase-returns/**", "/api/goods-receipts/**").hasAnyAuthority("PURCHASING", "SUPPLIER_PAYMENTS")
+                        .requestMatchers("/api/sales-documents/**", "/api/invoices/**").hasAnyAuthority("SALES_DOCUMENTS", "SALES_VIEW_ALL")
+                        .requestMatchers("/api/accounting/money-accounts").hasAnyAuthority("ACCOUNTING", "SUPPLIER_PAYMENTS", "PAYROLL")
+                        .requestMatchers("/api/accounting/**").hasAuthority("ACCOUNTING")
+                        .requestMatchers("/api/hr/payroll/**").hasAuthority("PAYROLL")
+                        .requestMatchers("/api/hr/**").hasAnyAuthority("HR", "PAYROLL")
+                        .requestMatchers("/api/customers/debtors", "/api/activities/**").hasAuthority("CUSTOMERS_MANAGE")
+                        .requestMatchers(HttpMethod.POST, "/api/products", "/api/products/**").hasAuthority("PRODUCTS_MANAGE")
+                        .requestMatchers(HttpMethod.PUT, "/api/products/**").hasAuthority("PRODUCTS_MANAGE")
+                        .requestMatchers(HttpMethod.PUT, "/api/customers/**").hasAuthority("CUSTOMERS_MANAGE")
+                        .requestMatchers(HttpMethod.POST, "/api/sales/*/refunds").hasAuthority("SALES_REFUND")
+                        .requestMatchers(HttpMethod.POST, "/api/sales").hasAuthority("SALES_CREATE")
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(o -> o
@@ -87,7 +100,7 @@ public class SecurityConfig {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOrigins(Arrays.stream(origins.split(",")).map(String::trim).filter(s -> !s.isEmpty()).toList());
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept-Language"));
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept-Language", "X-Branch-Id"));
         config.setExposedHeaders(List.of("Content-Disposition"));
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/**", config);

@@ -1,0 +1,49 @@
+/* Receipts, invoices and reports on paper */
+.receipt { max-width: 340px; margin: 0 auto 1rem; padding: 0.9rem; border: 1px solid var(--border); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.85rem; color: #111; background: #fff; }
+.receipt-head, .receipt-foot { text-align: center; }
+.receipt-logo { display: block; max-width: 160px; max-height: 64px; margin: 0 auto 0.4rem; }
+.receipt-title { font-size: 1.02rem; }
+.receipt-meta { margin: 0.6rem 0; padding: 0.4rem 0; border-top: 1px dashed #888; border-bottom: 1px dashed #888; }
+.receipt table { width: 100%; border-collapse: collapse; }
+.receipt td { padding: 0.15rem 0; vertical-align: top; }
+.receipt .num { text-align: right; white-space: nowrap; padding-left: 0.5rem; }
+.receipt-sub { color: #555; }
+.receipt-totals { border-top: 1px dashed #888; margin-top: 0.4rem; padding-top: 0.3rem; }
+.receipt-total td { font-weight: 700; font-size: 0.98rem; }
+.receipt-foot { margin-top: 0.6rem; }
+
+.paper { background: #fff; border: 1px solid var(--border); border-radius: var(--radius); padding: clamp(1.1rem, 4vw, 2.6rem); color: #111; }
+.paper-head { display: flex; justify-content: space-between; gap: 1.5rem; flex-wrap: wrap; margin-bottom: 1.8rem; }
+.paper-head img { max-width: 190px; max-height: 76px; display: block; margin-bottom: 0.5rem; }
+.paper-title { font-size: 1.6rem; font-weight: 640; letter-spacing: -0.02em; }
+.paper-meta { text-align: right; }
+.paper-parties { display: flex; justify-content: space-between; gap: 1.5rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
+.paper .totals { max-width: 300px; margin: 1rem 0 0 auto; }
+.paper-foot { margin-top: 2rem; padding-top: 0.9rem; border-top: 1px solid var(--border); color: #444; }
+.print-only { display: none; }
+@media (max-width: 760px) {
+  .paper-meta { text-align: left; }
+  .paper .table td, .paper .table th { padding-inline: 0.25rem; }
+  .paper .table .num { white-space: normal; }
+}
+
+@media print {
+  :root { font-size: 12px; background: #fff; }
+  @page { margin: 12mm; }
+  .no-print, .sidenav, .topbar, .tabbar, .toasts, .page-head .actions, .toolbar, .pager, .tabs, .crumbs { display: none !important; }
+  .print-only { display: block; }
+  .shell { display: block; }
+  .content { padding: 0; max-width: none; }
+  .card, .table-wrap, .figures, .paper { border: 0; padding: 0; break-inside: avoid; overflow: visible; }
+  .paper { padding: 0; }
+  tr { break-inside: avoid; }
+  /* A receipt prints alone, whatever page it was opened from. */
+  body:has(.receipt.print-area) * { visibility: hidden; }
+  body:has(.receipt.print-area) .print-area, body:has(.receipt.print-area) .print-area * { visibility: visible; }
+  body:has(.receipt.print-area) .modal-backdrop { position: static; }
+  .receipt.print-area { position: absolute; left: 0; top: 0; border: 0; max-width: 80mm; max-height: none; margin: 0; padding: 0; }
+  /* So does a statement opened in a dialog. */
+  body:has(.modal .print-sheet) .shell { display: none; }
+  body:has(.modal .print-sheet) .modal-backdrop { position: static; background: none; padding: 0; }
+  body:has(.modal .print-sheet) .modal { box-shadow: none; max-width: none; }
+}

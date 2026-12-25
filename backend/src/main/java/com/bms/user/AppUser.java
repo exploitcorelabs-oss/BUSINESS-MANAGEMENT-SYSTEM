@@ -34,4 +34,19 @@ public class AppUser extends BaseTimestamps {
     /** Interface language, "en" or "sw"; null until the user picks one. */
     private String language;
     private Instant lastLoginAt;
+    /** Optional short name to sign in with instead of the email address. */
+    private String username;
+    /** Set when the user works in one branch only. */
+    private Long branchId;
+    private Instant emailVerifiedAt;
+    private String totpSecret;
+    private boolean totpEnabled;
+    /** The last code accepted, so a code cannot be used twice. */
+    private long totpLastStep;
+    /** Hashes of unused recovery codes, comma separated. */
+    private String recoveryCodes;
+    /** Tokens issued earlier are refused. */
+    private Instant tokensValidFrom;
+    /** Kinds of notification the user switched off, comma separated. */
+    private String mutedNotifications = "";
 }

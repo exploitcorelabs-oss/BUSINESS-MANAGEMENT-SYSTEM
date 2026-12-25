@@ -7,6 +7,7 @@ import com.bms.common.Pages;
 import com.bms.credit.CreditDtos;
 import com.bms.credit.CreditService;
 import com.bms.security.CurrentUser;
+import com.bms.security.Permission;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
@@ -33,11 +34,13 @@ public class CustomerController {
     @GetMapping
     @Transactional(readOnly = true)
     public PageResponse<CustomerDtos.CustomerResponse> search(@RequestParam(required = false) String q,
+                                                              @RequestParam(required = false) String segment,
+                                                              @RequestParam(defaultValue = "false") boolean owing,
                                                               @RequestParam(defaultValue = "0") int page,
                                                               @RequestParam(defaultValue = "25") int size) {
         String like = q == null || q.isBlank() ? null
                 : "%" + q.trim().toLowerCase(Locale.ROOT).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
-        return PageResponse.of(customers.search(CurrentUser.businessId(), like, Pages.of(page, size, Sort.by("name", "id"))),
+        return PageResponse.of(customers.search(CurrentUser.businessId(), like, blank(segment), owing, Pages.of(page, size, Sort.by("name", "id"))),
                 CustomerDtos.CustomerResponse::from);
     }
 
@@ -55,8 +58,8 @@ public class CustomerController {
         Customer c = new Customer();
         c.setBusinessId(CurrentUser.businessId());
         apply(c, req);
-        // Only an owner or manager may allow credit.
-        c.setCreditLimit(CurrentUser.get().isManagerOrOwner() ? req.creditLimit() : null);
+        // Allowing credit takes the right to manage customers.
+        c.setCreditLimit(CurrentUser.get().can(Permission.CUSTOMERS_MANAGE) ? req.creditLimit() : null);
         customers.save(c);
         Map<String, Object> d = new java.util.LinkedHashMap<>();
         d.put("name", c.getName());
@@ -66,7 +69,7 @@ public class CustomerController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('OWNER','MANAGER')")
+    @PreAuthorize("hasAuthority('CUSTOMERS_MANAGE')")
     @Transactional
     public CustomerDtos.CustomerResponse update(@PathVariable Long id, @Valid @RequestBody CustomerDtos.CustomerRequest req) {
         Customer c = find(id);
@@ -85,7 +88,7 @@ public class CustomerController {
 
     /** Customers who owe money, with how long it has been owed. */
     @GetMapping("/debtors")
-    @PreAuthorize("hasAnyRole('OWNER','MANAGER')")
+    @PreAuthorize("hasAuthority('CUSTOMERS_MANAGE')")
     public CreditDtos.DebtorsReport debtors() {
         return credit.debtors();
     }
@@ -103,6 +106,13 @@ public class CustomerController {
         return credit.receivePayment(id, req);
     }
 
+    @PostMapping("/{id}/opening-balance")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('CUSTOMERS_MANAGE')")
+    public CreditDtos.LedgerEntry openingBalance(@PathVariable Long id, @Valid @RequestBody CreditDtos.OpeningBalanceRequest req) {
+        return credit.openingBalance(id, req.amount());
+    }
+
     private Customer find(Long id) {
         return customers.findByIdAndBusinessId(id, CurrentUser.businessId())
                 .orElseThrow(() -> ApiException.notFound("Customer"));
@@ -113,6 +123,10 @@ public class CustomerController {
         c.setPhone(blank(req.phone()));
         c.setEmail(blank(req.email()));
         c.setNotes(blank(req.notes()));
+        c.setCompany(blank(req.company()));
+        c.setAddress(blank(req.address()));
+        c.setTaxNumber(blank(req.taxNumber()));
+        c.setSegment(blank(req.segment()));
     }
 
     private static String blank(String s) {

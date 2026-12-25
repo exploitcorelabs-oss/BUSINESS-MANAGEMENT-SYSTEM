@@ -23,6 +23,8 @@ public interface SaleRepository extends JpaRepository<Sale, Long> {
     @Query(value = """
             select s from Sale s join fetch s.cashier left join fetch s.customer
             where s.businessId = :businessId
+              and (:branchId is null or s.branchId = :branchId)
+              and (:kind is null or s.kind = :kind)
               and (:receipt is null or lower(s.receiptNumber) like :receipt)
               and (:cashierId is null or s.cashier.id = :cashierId)
               and (:customerId is null or s.customer.id = :customerId)
@@ -33,6 +35,8 @@ public interface SaleRepository extends JpaRepository<Sale, Long> {
             countQuery = """
             select count(s) from Sale s
             where s.businessId = :businessId
+              and (:branchId is null or s.branchId = :branchId)
+              and (:kind is null or s.kind = :kind)
               and (:receipt is null or lower(s.receiptNumber) like :receipt)
               and (:cashierId is null or s.cashier.id = :cashierId)
               and (:customerId is null or s.customer.id = :customerId)
@@ -40,6 +44,6 @@ public interface SaleRepository extends JpaRepository<Sale, Long> {
               and (:method is null or exists (select 1 from SalePayment p where p.sale = s and p.method = :method))
               and s.createdAt >= :from and s.createdAt < :to
             """)
-    Page<Sale> search(Long businessId, String receipt, Long cashierId, Long customerId, SaleStatus status,
+    Page<Sale> search(Long businessId, Long branchId, SaleKind kind, String receipt, Long cashierId, Long customerId, SaleStatus status,
                       PaymentMethod method, Instant from, Instant to, Pageable pageable);
 }

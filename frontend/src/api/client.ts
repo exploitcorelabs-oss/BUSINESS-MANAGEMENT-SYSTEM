@@ -27,12 +27,30 @@ export function setUnauthorizedHandler(handler: () => void) {
 }
 
 export function getToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY);
+  return localStorage.getItem(TOKEN_KEY) ?? sessionStorage.getItem(TOKEN_KEY);
 }
 
-export function setToken(token: string | null) {
-  if (token) localStorage.setItem(TOKEN_KEY, token);
-  else localStorage.removeItem(TOKEN_KEY);
+/** remember keeps the sign-in after the browser is closed; without it the sign-in ends with the browser session. */
+export function setToken(token: string | null, remember = localStorage.getItem(TOKEN_KEY) !== null) {
+  localStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(TOKEN_KEY);
+  if (token) (remember ? localStorage : sessionStorage).setItem(TOKEN_KEY, token);
+}
+
+let branchId: number | null = null;
+
+/** The branch the user is working in; null shows every branch they may see. */
+export function setRequestBranch(id: number | null) {
+  branchId = id;
+}
+
+function authHeaders(): Record<string, string> {
+  // The server translates error messages into the language sent here.
+  const headers: Record<string, string> = { 'Accept-Language': getLang() };
+  const token = getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (branchId !== null) headers['X-Branch-Id'] = String(branchId);
+  return headers;
 }
 
 type Query = Record<string, string | number | boolean | null | undefined>;
@@ -48,10 +66,8 @@ export function withQuery(path: string, query?: Query): string {
 }
 
 async function request<T>(method: string, path: string, body?: unknown, query?: Query): Promise<T> {
-  // The server translates error messages into the language sent here.
-  const headers: Record<string, string> = { Accept: 'application/json', 'Accept-Language': getLang() };
   const token = getToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
+  const headers: Record<string, string> = { Accept: 'application/json', ...authHeaders() };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   let res: Response;
   try {
@@ -90,22 +106,22 @@ export const api = {
   get: <T>(path: string, query?: Query) => request<T>('GET', path, undefined, query),
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body ?? {}),
   put: <T>(path: string, body: unknown) => request<T>('PUT', path, body),
+  delete: <T>(path: string) => request<T>('DELETE', path),
 };
 
 /** Downloads a CSV (or other file) from an authenticated endpoint. */
 export async function download(path: string, query: Query, fallbackName: string) {
-  const token = getToken();
-  const headers: Record<string, string> = { 'Accept-Language': getLang() };
-  if (token) headers.Authorization = `Bearer ${token}`;
-  const res = await fetch(withQuery(path, query), { headers });
+  const res = await fetch(withQuery(path, query), { headers: authHeaders() });
   if (!res.ok) throw new ApiError(res.status, 'DOWNLOAD_FAILED', tr('The export could not be downloaded'));
-  const blob = await res.blob();
   const disposition = res.headers.get('Content-Disposition') ?? '';
-  const match = /filename="([^"]+)"/.exec(disposition);
+  saveFile(await res.blob(), /filename="([^"]+)"/.exec(disposition)?.[1] ?? fallbackName);
+}
+
+export function saveFile(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = match?.[1] ?? fallbackName;
+  a.download = name;
   document.body.appendChild(a);
   a.click();
   a.remove();
