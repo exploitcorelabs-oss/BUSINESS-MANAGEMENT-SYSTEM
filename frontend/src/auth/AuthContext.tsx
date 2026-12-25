@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { api, getToken, setToken, setUnauthorizedHandler } from '../api/client';
-import type { Business, LoginResponse, Role, User } from '../api/types';
+import { api, getToken, setRequestBranch, setToken, setUnauthorizedHandler } from '../api/client';
+import type { Branch, Business, LoginResponse, ModuleKey, Permission, User } from '../api/types';
 import type { Lang } from '../i18n/core';
 import { useI18n } from '../i18n/I18nProvider';
 
@@ -8,26 +8,59 @@ interface AuthState {
   user: User | null;
   business: Business | null;
   loading: boolean;
-  signIn: (res: LoginResponse) => void;
+  signIn: (res: LoginResponse, remember?: boolean) => void;
   signOut: () => void;
   setBusiness: (b: Business) => void;
+  setUser: (u: User) => void;
   /** Switches the interface language; when signed in it is also saved to the user's account. */
   setLanguage: (lang: Lang) => void;
-  can: (...roles: Role[]) => boolean;
+  /** Whether the user may do something. The server checks the same permission on every request. */
+  has: (...permissions: Permission[]) => boolean;
+  /** Whether the business uses a module. */
+  uses: (module: ModuleKey) => boolean;
+  /** Active branches this user can work in. */
+  branches: Branch[];
+  /** null shows every branch together. */
+  branchId: number | null;
+  setBranch: (id: number | null) => void;
+  reloadBranches: () => void;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
+const BRANCH_KEY = 'bms.branch';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const { lang, setLang } = useI18n();
   const [user, setUser] = useState<User | null>(null);
   const [business, setBusiness] = useState<Business | null>(null);
+  const [permissions, setPermissions] = useState<Permission[]>([]);
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [branchId, setBranchId] = useState<number | null>(null);
   const [loading, setLoading] = useState(!!getToken());
+
+  const setBranch = useCallback((id: number | null) => {
+    setRequestBranch(id);
+    setBranchId(id);
+    if (id === null) localStorage.removeItem(BRANCH_KEY);
+    else localStorage.setItem(BRANCH_KEY, String(id));
+  }, []);
+
+  const loadBranches = useCallback(async () => {
+    const all = (await api.get<Branch[]>('/api/branches')).filter((b) => b.active);
+    setBranches(all);
+    // The branch chosen last time on this device, unless it is gone or belongs to another business.
+    const saved = Number(localStorage.getItem(BRANCH_KEY));
+    setBranch(all.length === 1 ? all[0].id : all.some((b) => b.id === saved) ? saved : null);
+  }, [setBranch]);
 
   const signOut = useCallback(() => {
     setToken(null);
+    setRequestBranch(null);
     setUser(null);
     setBusiness(null);
+    setPermissions([]);
+    setBranches([]);
+    setBranchId(null);
   }, []);
 
   const saveLanguage = useCallback((l: Lang) => {
@@ -36,28 +69,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  /** A signed-in user gets the language saved on their account; a user who never picked one keeps this device's. */
-  const applyUser = useCallback(
-    (u: User) => {
-      setUser(u);
-      if (u.language) setLang(u.language);
+  const enter = useCallback(
+    async (me: { user: User; business: Business; permissions: Permission[] }) => {
+      setRequestBranch(null);
+      await loadBranches().catch(() => {});
+      setPermissions(me.permissions);
+      setBusiness(me.business);
+      setUser(me.user);
+      // A signed-in user gets the language saved on their account; one who never picked keeps this device's.
+      if (me.user.language) setLang(me.user.language);
       else saveLanguage(lang);
+      setLoading(false);
     },
-    [lang, setLang, saveLanguage],
+    [lang, setLang, saveLanguage, loadBranches],
   );
 
   useEffect(() => {
     setUnauthorizedHandler(signOut);
     if (!getToken()) return;
     api
-      .get<{ user: User; business: Business }>('/api/auth/me')
-      .then((me) => {
-        applyUser(me.user);
-        setBusiness(me.business);
-      })
+      .get<LoginResponse>('/api/auth/me')
+      .then(enter)
       .catch(() => signOut())
       .finally(() => setLoading(false));
-    // Runs once on start; applyUser changes with the language.
+    // Runs once on start; enter changes with the language.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signOut]);
 
@@ -66,20 +101,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       business,
       loading,
-      signIn: (res) => {
-        setToken(res.token);
-        applyUser(res.user);
-        setBusiness(res.business);
+      signIn: (res, remember) => {
+        setToken(res.token, remember);
+        void enter(res);
       },
       signOut,
       setBusiness,
+      setUser,
       setLanguage: (l) => {
         setLang(l);
         if (user && user.language !== l) saveLanguage(l);
       },
-      can: (...roles) => !!user && roles.includes(user.role),
+      has: (...needed) => needed.some((p) => permissions.includes(p)),
+      uses: (m) => !!business?.modules.includes(m),
+      branches,
+      branchId,
+      setBranch,
+      reloadBranches: () => void loadBranches().catch(() => {}),
     }),
-    [user, business, loading, signOut, applyUser, setLang, saveLanguage],
+    [user, business, loading, permissions, branches, branchId, signOut, enter, setLang, saveLanguage, setBranch, loadBranches],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

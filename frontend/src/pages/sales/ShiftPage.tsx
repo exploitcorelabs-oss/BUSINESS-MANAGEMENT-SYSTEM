@@ -1,15 +1,15 @@
 import { useState, type FormEvent } from 'react';
-import { api, errorMessage } from '../api/client';
-import type { Page, Shift } from '../api/types';
-import { useAuth, useBusiness } from '../auth/AuthContext';
-import { DataState, ErrorBanner, Field, Modal, Pagination, Spinner, StatusPill } from '../components/ui';
-import { formatDateTime, money } from '../lib/format';
-import { useAsync } from '../lib/useAsync';
-import { useT } from '../i18n/I18nProvider';
+import { api, errorMessage } from '../../api/client';
+import type { Page, Shift } from '../../api/types';
+import { useAuth, useBusiness } from '../../auth/AuthContext';
+import { DataState, DataTable, ErrorBanner, Field, Modal, PageHead, Pagination, Spinner, StatusPill } from '../../components/ui';
+import { formatDateTime, money } from '../../lib/format';
+import { useAsync } from '../../lib/useAsync';
+import { useT } from '../../i18n/I18nProvider';
 
 export default function ShiftPage() {
   const t = useT();
-  const { can } = useAuth();
+  const { has } = useAuth();
   const current = useAsync(() => api.get<Shift | undefined>('/api/shifts/current'), []);
   const [page, setPage] = useState(0);
   const history = useAsync(() => api.get<Page<Shift>>('/api/shifts', { page, size: 20 }), [page]);
@@ -21,9 +21,7 @@ export default function ShiftPage() {
 
   return (
     <div>
-      <div className="page-head">
-        <h1>{t('Cash drawer')}</h1>
-      </div>
+      <PageHead title={t('Cash drawer')} text={t('Open a shift, count the cash at the end, and see whether it matches.')} />
       {current.loading && current.data === null ? (
         <Spinner />
       ) : current.error ? (
@@ -36,14 +34,14 @@ export default function ShiftPage() {
 
       <div className="card">
         <div className="card-head">
-          <h2>{can('OWNER', 'MANAGER') ? t('All shifts') : t('My shifts')}</h2>
+          <h2>{has('SHIFTS_MANAGE') ? t('All shifts') : t('My shifts')}</h2>
         </div>
         <ShiftTable data={history} onPage={setPage} onView={setViewing} />
       </div>
       {viewing && (
         <Modal title={t('Shift of {name}', { name: viewing.userName })} onClose={() => setViewing(null)} wide>
           <ShiftSummary shift={viewing} />
-          {viewing.status === 'OPEN' && can('OWNER', 'MANAGER') && (
+          {viewing.status === 'OPEN' && has('SHIFTS_MANAGE') && (
             <CloseShiftForm
               shift={viewing}
               onClosed={() => {
@@ -180,10 +178,16 @@ export function ShiftSummary({ shift }: { shift: Shift }) {
           <dd>{fmt(tk.cardSales)}</dd>
           <dt>{t('Mobile money')}</dt>
           <dd>{fmt(tk.mobileMoneySales)}</dd>
+          {tk.bankSales > 0 && (
+            <>
+              <dt>{t('Bank transfer')}</dt>
+              <dd>{fmt(tk.bankSales)}</dd>
+            </>
+          )}
           <dt>{t('Sold on credit')}</dt>
           <dd>{fmt(tk.creditSales)}</dd>
           <dt className="grand">{t('All takings')}</dt>
-          <dd className="grand">{fmt(tk.cashSales + tk.cardSales + tk.mobileMoneySales + tk.creditSales)}</dd>
+          <dd className="grand">{fmt(tk.cashSales + tk.cardSales + tk.mobileMoneySales + tk.bankSales + tk.creditSales)}</dd>
         </dl>
       </div>
       {shift.movements.length > 0 && (
@@ -323,36 +327,19 @@ function ShiftTable({
     <DataState {...data} onRetry={data.reload} isEmpty={(d) => d.content.length === 0} empty={t('No shifts yet.')}>
       {(page) => (
         <>
-          <table className="table">
-            <thead>
-              <tr>
-                <th>{t('Staff')}</th>
-                <th>{t('Opened')}</th>
-                <th>{t('Closed')}</th>
-                <th className="num">{t('Expected')}</th>
-                <th className="num">{t('Counted')}</th>
-                <th className="num">{t('Difference')}</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {page.content.map((s) => (
-                <tr key={s.id}>
-                  <td>{s.userName}</td>
-                  <td>{formatDateTime(s.openedAt, business.timezone)}</td>
-                  <td>{s.closedAt ? formatDateTime(s.closedAt, business.timezone) : <StatusPill tone="ok">{t('Open')}</StatusPill>}</td>
-                  <td className="num">{fmt(s.expectedCash)}</td>
-                  <td className="num">{s.countedCash != null ? fmt(s.countedCash) : ''}</td>
-                  <td className={'num ' + ((s.variance ?? 0) < 0 ? 'text-bad' : '')}>{s.variance != null ? fmt(s.variance) : ''}</td>
-                  <td className="row-actions">
-                    <button className="btn btn-small" onClick={() => onView(s)}>
-                      {t('Details')}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <DataTable
+            rows={page.content}
+            rowKey={(s) => s.id}
+            onRow={onView}
+            cols={[
+              { head: t('Cashier'), cell: (s) => s.userName, main: true },
+              { head: t('Opened'), cell: (s) => formatDateTime(s.openedAt, business.timezone) },
+              { head: t('Closed'), cell: (s) => (s.closedAt ? formatDateTime(s.closedAt, business.timezone) : <StatusPill tone="ok">{t('Open')}</StatusPill>) },
+              { head: t('Expected'), cell: (s) => fmt(s.expectedCash), num: true },
+              { head: t('Counted'), cell: (s) => (s.countedCash != null ? fmt(s.countedCash) : ''), num: true },
+              { head: t('Difference'), cell: (s) => (s.variance != null ? <span className={s.variance < 0 ? 'text-bad' : ''}>{fmt(s.variance)}</span> : ''), num: true, side: true },
+            ]}
+          />
           <Pagination page={page} onPage={onPage} />
         </>
       )}
