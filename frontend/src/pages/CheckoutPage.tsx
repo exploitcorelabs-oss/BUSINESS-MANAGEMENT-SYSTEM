@@ -215,7 +215,7 @@ export default function CheckoutPage() {
 
   const parkEntry = (label: string): ParkedSale => ({
     id: uuid(),
-    label: label.trim() || customer?.name || t('Sale {time}', { time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }),
+    label: label.trim() || customer?.name || t('Sale {time}', { time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZone: business.timezone }) }),
     lines,
     customer,
     requestId,

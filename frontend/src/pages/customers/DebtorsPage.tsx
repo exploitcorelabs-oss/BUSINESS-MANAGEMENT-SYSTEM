@@ -48,7 +48,7 @@ export default function DebtorsPage() {
                   { head: t('0–30 days'), cell: (d) => some(d.current), num: true },
                   { head: '31–60', cell: (d) => some(d.days31to60), num: true },
                   { head: '61–90', cell: (d) => some(d.days61to90), num: true },
-                  { head: '90+', cell: (d) => <span className="text-bad">{some(d.over90)}</span>, num: true },
+                  { head: '90+', cell: (d) => d.over90 > 0 && <span className="text-bad">{fmt(d.over90)}</span>, num: true },
                   { head: t('Oldest unpaid'), cell: (d) => formatDate(d.oldestUnpaidDate) },
                   { head: t('Last payment'), cell: (d) => (d.lastPaymentAt ? formatDay(d.lastPaymentAt, business.timezone) : <span className="muted">{t('never')}</span>) },
                   { head: t('Owes'), cell: (d) => fmt(d.balance), num: true, side: true },

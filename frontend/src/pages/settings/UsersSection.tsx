@@ -56,7 +56,7 @@ export default function UsersSection() {
               { head: t('Role'), cell: (u) => t(roleLabels[u.role]), bare: true },
               places.length > 1 && { head: t('Branch'), cell: (u) => places.find((b) => b.id === u.branchId)?.name ?? t('All branches'), bare: true },
               { head: t('Two-step sign-in'), cell: (u) => (u.twoFactorEnabled ? <StatusPill tone="ok">{t('On')}</StatusPill> : <span className="muted">{t('Off')}</span>) },
-              { head: t('Last sign-in'), cell: (u) => (u.lastLoginAt ? formatDateTime(u.lastLoginAt, business.timezone) : <span className="muted">{t('never')}</span>) },
+              { head: t('Last sign-in'), cell: (u) => (u.lastLoginAt ? <span className="nowrap">{formatDateTime(u.lastLoginAt, business.timezone)}</span> : <span className="muted">{t('never')}</span>) },
               {
                 head: '',
                 actions: true,

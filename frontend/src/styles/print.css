@@ -21,7 +21,11 @@
 .paper .totals { max-width: 300px; margin: 1rem 0 0 auto; }
 .paper-foot { margin-top: 2rem; padding-top: 0.9rem; border-top: 1px solid var(--border); color: #444; }
 .print-only { display: none; }
-@media (max-width: 760px) { .paper-meta { text-align: left; } }
+@media (max-width: 760px) {
+  .paper-meta { text-align: left; }
+  .paper .table td, .paper .table th { padding-inline: 0.25rem; }
+  .paper .table .num { white-space: normal; }
+}
 
 @media print {
   :root { font-size: 12px; background: #fff; }

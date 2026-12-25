@@ -19,7 +19,7 @@
 .crumbs a { color: var(--muted); text-decoration: none; }
 .crumbs a:hover { color: var(--primary); text-decoration: underline; }
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 0.8rem 1.2rem; flex-wrap: wrap; margin-bottom: 1.1rem; }
-.page-head > div:first-child { min-width: 0; }
+.page-head > * { min-width: 0; max-width: 100%; }
 .page-head h1 { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
 .page-head p { color: var(--muted); margin-top: 0.15rem; max-width: 70ch; }
 .actions { display: flex; gap: 0.5rem; justify-content: flex-end; flex-wrap: wrap; }
@@ -191,6 +191,7 @@ a.figure:hover { background: #fafcfc; }
 .kv dd { margin: 0; overflow-wrap: anywhere; }
 .totals { display: grid; grid-template-columns: 1fr auto; gap: 0.35rem 0; margin: 0; }
 .totals dt { color: var(--muted); }
+.totals > div { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
 .totals dd { margin: 0; text-align: right; padding-left: 1rem; }
 .totals .grand { font-size: 1.25rem; font-weight: 660; color: var(--text); padding-top: 0.5rem; margin-top: 0.2rem; border-top: 1px solid var(--border); }
 .plain-list { list-style: none; margin: 0; padding: 0; }
@@ -268,6 +269,9 @@ a.figure:hover { background: #fafcfc; }
   .table.cards, .table.cards tbody { display: block; }
   .table.cards tbody tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.9rem; padding: 0.75rem 0.9rem; border-bottom: 1px solid #e8edee; position: relative; }
   .table.cards tbody tr:last-child { border-bottom: 0; }
+  .table.cards tbody tr::after { content: ''; flex-basis: 100%; order: 2; }
+  .table.cards tfoot, .table.cards tfoot tr { display: flex; flex-wrap: wrap; gap: 0.15rem 0.9rem; }
+  .table.cards tfoot { padding: 0.75rem 0.9rem; border-top: 1px solid var(--border-strong); }
   .card:not(.flush) .table.cards tbody tr, .modal .table.cards tbody tr { padding-left: 0; padding-right: 0; }
   .table.cards td { display: block; padding: 0 !important; border: 0; text-align: left !important; white-space: normal; order: 3; }
   .table.cards td:empty { display: none; }
@@ -313,7 +317,7 @@ a.figure:hover { background: #fafcfc; }
 .report-groups a:hover { background: #eef2f2; }
 .report-groups a strong { display: block; font-weight: 600; }
 .report-groups a span span { color: var(--muted); font-size: 0.88rem; }
-.report-groups a svg { color: var(--muted); flex: none; transform: rotate(-90deg); }
+.report-groups a svg { color: var(--muted); flex: none; }
 .qr { display: grid; place-items: center; min-height: 190px; margin: 0.6rem 0; }
 .recovery-codes { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem 1.5rem; margin: 1rem 0; padding: 0.9rem 1.2rem; list-style: none; border: 1px solid var(--border); border-radius: var(--radius); }
 .table tr.sum-row td { border-top: 1px solid var(--border-strong); }

@@ -123,8 +123,12 @@ export default function SaleDetailPage() {
                     <dl className="totals">
                       <dt>{t('Subtotal')}</dt>
                       <dd>{fmt(s.subtotal)}</dd>
-                      <dt>{t('Discounts')}</dt>
-                      <dd>−{fmt(s.discountTotal)}</dd>
+                      {s.discountTotal > 0 && (
+                        <>
+                          <dt>{t('Discounts')}</dt>
+                          <dd>−{fmt(s.discountTotal)}</dd>
+                        </>
+                      )}
                       <dt>
                         {t(business.taxLabel)}
                         {s.pricesIncludeTax ? ` (${t('included')})` : ''}

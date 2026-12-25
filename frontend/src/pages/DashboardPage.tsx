@@ -51,6 +51,7 @@ function Delta({ now, before, goodUp = true }: { now: number; before: number; go
   const t = useT();
   if (!before) return <>{t('nothing to compare with yet')}</>;
   const pct = Math.round(((now - before) / Math.abs(before)) * 100);
+  if (Math.abs(pct) > 999) return null; // the earlier days were close to nothing, so a percentage would mislead
   if (pct === 0) return <>{t('same as before')}</>;
   const good = pct > 0 === goodUp;
   return (
@@ -164,7 +165,7 @@ export default function DashboardPage() {
                           tipLabels={d.series.map((s) => long(s.date))}
                           series={view === 'cash' ? cash : profit}
                           format={fmt}
-                          height={262}
+                          height={300}
                           label={view === 'cash' ? t('Cash flow') : t('Revenue and costs')}
                         />
                       </>

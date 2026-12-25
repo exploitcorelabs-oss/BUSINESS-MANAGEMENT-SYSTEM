@@ -18,7 +18,7 @@ export default function MovementTable({ rows, product = true }: { rows: (Movemen
           ? { head: t('Product'), cell: (m) => <Link to={`/products/${m.productId}`}>{m.productName}</Link>, main: true }
           : { head: t('Type'), cell: (m) => t(movementLabels[m.type]), main: true },
         product && { head: t('Type'), cell: (m) => t(movementLabels[m.type]), bare: true },
-        { head: t('When'), cell: (m) => formatDateTime(m.createdAt, business.timezone), bare: true },
+        { head: t('When'), cell: (m) => <span className="nowrap">{formatDateTime(m.createdAt, business.timezone)}</span>, bare: true },
         branches.length > 1 && { head: t('Branch'), cell: (m) => branches.find((b) => b.id === m.branchId)?.name ?? '', bare: true },
         {
           head: t('Reason / sale'),

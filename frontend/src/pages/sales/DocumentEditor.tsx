@@ -138,8 +138,12 @@ export default function DocumentEditor({ kind }: { kind: 'QUOTE' | 'ORDER' | 'IN
           <dl className="totals">
             <dt>{t('Subtotal')}</dt>
             <dd>{fmt(fromCents(totals.subtotalCents))}</dd>
-            <dt>{t('Discounts')}</dt>
-            <dd>−{fmt(fromCents(totals.discountCents))}</dd>
+            {totals.discountCents > 0 && (
+              <>
+                <dt>{t('Discounts')}</dt>
+                <dd>−{fmt(fromCents(totals.discountCents))}</dd>
+              </>
+            )}
             <dt>
               {t(business.taxLabel)}
               {business.pricesIncludeTax ? ` (${t('included')})` : ''}

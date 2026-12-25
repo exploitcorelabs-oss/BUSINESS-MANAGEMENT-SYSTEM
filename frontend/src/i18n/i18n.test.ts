@@ -17,12 +17,23 @@ function englishTexts(): Map<string, string> {
     for (const m of text.matchAll(/\btr?\(\s*'((?:\\'|[^'])*)'/g)) found.set(m[1].replace(/\\'/g, "'"), file);
     for (const m of text.matchAll(/\btr?\(\s*"([^"]*)"/g)) found.set(m[1], file);
   }
-  const labelFiles = ['lib/format.ts', 'components/Layout.tsx', 'pages/UsersPage.tsx', 'pages/CustomersPage.tsx', 'pages/ExpensesPage.tsx', 'pages/PurchasingPage.tsx'];
+  // Maps of labels that are shown through t(labels[key]).
+  const labelFiles = ['lib/format.ts', 'lib/labels.ts', 'lib/reports.ts', 'components/Layout.tsx', 'components/nav.ts', 'components/Notifications.tsx', 'pages/AccountPage.tsx', 'pages/DashboardPage.tsx', 'pages/OnboardingPage.tsx', 'pages/money/ExpensesPage.tsx', 'pages/money/StatementsPage.tsx', 'pages/purchasing/SupplierPage.tsx', 'pages/settings/SettingsPage.tsx', 'components/Statement.tsx', 'pages/sales/ShiftPage.tsx', 'pages/sales/DocumentsPage.tsx'];
   for (const { file, text } of sources.filter((s) => labelFiles.includes(s.file.replace(/\\/g, '/')))) {
     for (const m of text.matchAll(/^\s+[A-Z_]+: '([A-Z][^']*)',?$/gm)) found.set(m[1], file);
-    for (const m of text.matchAll(/(?:label|text): '([^']*)'/g)) found.set(m[1], file);
+    for (const m of text.matchAll(/\b(?:label|text|title): '([^']*)'/g)) found.set(m[1], file);
     for (const m of text.matchAll(/^\s+\['\w+', '([^']*)'\],$/gm)) found.set(m[1], file);
   }
+  const reports = sources.find((s) => s.file.endsWith('reports.ts'))!.text;
+  for (const m of reports.slice(reports.indexOf('reportColumns')).matchAll(/\w+: '([^']*)'/g)) found.set(m[1], 'lib/reports.ts');
+  const audit = sources.find((s) => s.file.endsWith('AuditSection.tsx'))!.text;
+  for (const m of audit.slice(0, audit.indexOf('];')).matchAll(/'([A-Z_]+)'/g)) found.set(m[1].charAt(0) + m[1].slice(1).toLowerCase().replace(/_/g, ' '), 'AuditSection.tsx');
+  // Names that come from the server: accounts every business starts with, and suggested kinds of expense.
+  const server = join(srcDir, '../../backend/src/main/java/com/bms');
+  for (const m of readFileSync(join(server, 'accounting/SystemAccount.java'), 'utf8').matchAll(/\("\d+", "([^"]+)"/g)) found.set(m[1], 'SystemAccount.java');
+  const categories = readFileSync(join(server, 'expense/ExpenseDtos.java'), 'utf8').match(/DEFAULT_CATEGORIES = List\.of\(([^)]*)\)/)![1];
+  for (const m of categories.matchAll(/"([^"]+)"/g)) found.set(m[1], 'ExpenseDtos.java');
+  found.set('Received from customers', 'StatementService.java').set('Paid to suppliers', 'StatementService.java').set('Profit to date', 'StatementsPage.tsx');
   const money = sources.find((s) => s.file.endsWith('money.ts'))!.text;
   for (const m of money.matchAll(/error = '([^']*)'/g)) found.set(m[1], 'lib/money.ts');
   return found;

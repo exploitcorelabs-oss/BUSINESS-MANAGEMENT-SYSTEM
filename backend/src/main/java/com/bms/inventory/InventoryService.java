@@ -165,7 +165,9 @@ public class InventoryService {
         Map<Long, Integer> counted = new LinkedHashMap<>();
         req.items().forEach(i -> counted.put(i.productId(), i.counted()));
         int changed = 0;
-        for (Product p : products.lockAll(CurrentUser.businessId(), counted.keySet())) {
+        List<Product> found = products.lockAll(CurrentUser.businessId(), counted.keySet());
+        if (found.size() != counted.size()) throw ApiException.notFound("Product");
+        for (Product p : found) {
             int now = (int) db.count("select coalesce(sum(quantity), 0) from branch_stock where branch_id = :branch and product_id = :product",
                     Db.p("branch", branch, "product", p.getId()));
             int change = counted.get(p.getId()) - now;

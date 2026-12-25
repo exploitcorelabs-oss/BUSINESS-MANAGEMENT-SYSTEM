@@ -95,7 +95,7 @@ export default function JournalPage() {
                   </header>
                   <table>
                     <tbody>
-                      {e.lines.map((l, i) => (
+                      {[...e.lines].sort((a, b) => Number(a.credit > 0) - Number(b.credit > 0)).map((l, i) => (
                         <tr key={i}>
                           <td className={l.credit ? 'credit' : ''}>
                             <Link to={`/accounting/accounts/${l.accountId}`}>{t(l.name)}</Link>

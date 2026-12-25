@@ -52,8 +52,15 @@ export function fill(text: string, params?: Params): string {
   return text.replace(/\{(\w+)\}/g, (m, k: string) => (k in params ? String(params[k]) : m));
 }
 
+const irregular: Record<string, string> = { people: 'person', entries: 'entry', deliveries: 'delivery' };
+
+/** English counts are written in the plural; with one of something, "1 invoices" becomes "1 invoice". */
+function singular(text: string): string {
+  return text.replace(/\{n\} (\w+)/, (m, word: string) => (irregular[word] ? `{n} ${irregular[word]}` : /[^s]s$/.test(word) ? m.slice(0, -1) : m));
+}
+
 export function translate(lang: Lang, text: string, params?: Params): string {
-  return fill(dictionaries[lang][text] ?? text, params);
+  return fill(dictionaries[lang][text] ?? (params?.n === 1 ? singular(text) : text), params);
 }
 
 /** Translates into the current language; for code outside React components. */
