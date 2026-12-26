@@ -3,7 +3,7 @@ import type { PurchaseOrder, Supplier } from '../api/types';
 import { useBusiness } from '../auth/AuthContext';
 import { useT } from '../i18n/I18nProvider';
 import { money, todayIn } from '../lib/format';
-import { fromCents, toCents } from '../lib/money';
+import { fromCents, inputAmount, toCents } from '../lib/money';
 import { useAsync } from '../lib/useAsync';
 import { FormModal } from './ui';
 
@@ -18,7 +18,7 @@ export default function BillForm({ supplierId, order, onClose, onSaved }: { supp
   return (
     <FormModal
       title={t('Record supplier invoice')}
-      initial={{ billDate: todayIn(business.timezone), netAmount: order ? order.receivedCost.toFixed(2) : '', kind: 'GOODS' }}
+      initial={{ billDate: todayIn(business.timezone), netAmount: order ? inputAmount(order.receivedCost) : '', kind: 'GOODS' }}
       intro={order ? t('For goods received on {number}. Change the amount if the paper invoice says otherwise.', { number: order.poNumber }) : undefined}
       fields={[
         ...(supplierId ? [] : [{ name: 'supplierId', label: t('Supplier'), type: 'select' as const, required: true, options: suppliers.data.map((s) => [String(s.id), s.name] as [string, string]) }]),

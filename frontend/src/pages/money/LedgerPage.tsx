@@ -11,6 +11,7 @@ import { toCsv } from '../../lib/csv';
 import { formatDate, money } from '../../lib/format';
 import { sourceLabels } from '../../lib/labels';
 import { useAsync } from '../../lib/useAsync';
+import { memoText } from '../../lib/serverText';
 
 interface Ledger {
   account: Account;
@@ -38,7 +39,7 @@ export default function LedgerPage() {
           onClick={() =>
             data.data &&
             saveFile(
-              new Blob([toCsv([[t('Date'), t('Entry'), t('What'), t('Description'), t('Debit'), t('Credit'), t('Balance')], ...data.data.lines.map((l) => [l.entryDate, l.entryNumber, t(sourceLabels[l.sourceType] ?? l.sourceType), l.memo, l.debit, l.credit, l.balance])])], { type: 'text/csv' }),
+              new Blob([toCsv([[t('Date'), t('Entry'), t('What'), t('Description'), t('Debit'), t('Credit'), t('Balance')], ...data.data.lines.map((l) => [l.entryDate, l.entryNumber, t(sourceLabels[l.sourceType] ?? l.sourceType), memoText(t, l), l.debit, l.credit, l.balance])])], { type: 'text/csv' }),
               `ledger-${data.data.account.code}-${period.from}-${period.to}.csv`,
             )
           }
@@ -75,7 +76,7 @@ export default function LedgerPage() {
                     cell: (l) => (
                       <>
                         {t(sourceLabels[l.sourceType] ?? l.sourceType)}
-                        <span className="sub">{l.memo}</span>
+                        <span className="sub">{memoText(t, l)}</span>
                       </>
                     ),
                   },

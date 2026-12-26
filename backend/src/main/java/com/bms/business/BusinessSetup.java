@@ -20,12 +20,12 @@ public class BusinessSetup {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public Business create(Business b) {
+    public Business create(Business b, String language) {
         businesses.saveAndFlush(b);
         db.insert("""
                 insert into branches (business_id, name, code, address, phone, is_default)
-                values (:bid, 'Main branch', 'MAIN', :address, :phone, true)
-                """, Db.p("bid", b.getId(), "address", b.getAddress(), "phone", b.getPhone()));
+                values (:bid, :name, 'MAIN', :address, :phone, true)
+                """, Db.p("bid", b.getId(), "name", "sw".equals(language) ? "Tawi kuu" : "Main branch", "address", b.getAddress(), "phone", b.getPhone()));
         ledger.createChart(b.getId());
         return b;
     }

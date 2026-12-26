@@ -9,7 +9,7 @@ import SupplierForm from '../../components/SupplierForm';
 import { DataTable, Empty, ErrorBanner, Field, PageHead, useSave, useToast } from '../../components/ui';
 import { useT } from '../../i18n/I18nProvider';
 import { money } from '../../lib/format';
-import { fromCents, toCents } from '../../lib/money';
+import { fromCents, inputAmount, toCents } from '../../lib/money';
 import { useAsync } from '../../lib/useAsync';
 
 interface Line {
@@ -38,7 +38,7 @@ export default function OrderEditor() {
     setLines((all) =>
       all.some((l) => l.productId === p.id)
         ? all.map((l) => (l.productId === p.id ? { ...l, quantity: String(Number(l.quantity || 0) + 1) } : l))
-        : [...all, { productId: p.id, name: p.name, quantity: '1', unitCost: p.costPrice != null ? p.costPrice.toFixed(2) : '' }],
+        : [...all, { productId: p.id, name: p.name, quantity: '1', unitCost: p.costPrice != null ? inputAmount(p.costPrice) : '' }],
     );
   const lineTotal = (l: Line) => fromCents(toCents(l.unitCost || 0) * Math.floor(Number(l.quantity || 0)));
   const total = lines.reduce((sum, l) => sum + lineTotal(l), 0);

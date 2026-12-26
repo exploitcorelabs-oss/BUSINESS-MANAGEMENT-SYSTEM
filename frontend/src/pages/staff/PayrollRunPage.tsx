@@ -7,6 +7,7 @@ import { ConfirmModal, DataState, DataTable, Figure, Figures, FormModal, Modal, 
 import { useT } from '../../i18n/I18nProvider';
 import { formatDay, formatMonth, money } from '../../lib/format';
 import { useAsync } from '../../lib/useAsync';
+import { inputAmount } from '../../lib/money';
 
 interface Slip {
   id: number;
@@ -113,7 +114,7 @@ export default function PayrollRunPage() {
             {editing && (
               <FormModal
                 title={editing.fullName}
-                initial={{ base: editing.base.toFixed(2), allowances: editing.allowances.toFixed(2), deductions: editing.deductions.toFixed(2), note: editing.note ?? '' }}
+                initial={{ base: inputAmount(editing.base), allowances: inputAmount(editing.allowances), deductions: inputAmount(editing.deductions), note: editing.note ?? '' }}
                 fields={[
                   { name: 'base', label: t('Salary'), type: 'money', min: '0', required: true },
                   { name: 'allowances', label: t('Allowances and overtime'), type: 'money', min: '0', required: true, half: true },

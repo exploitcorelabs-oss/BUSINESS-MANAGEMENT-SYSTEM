@@ -8,6 +8,7 @@ import { Alert, DataState, Empty, PageHead, Tabs } from '../../components/ui';
 import { useT } from '../../i18n/I18nProvider';
 import { formatDate, money, todayIn } from '../../lib/format';
 import { useAsync } from '../../lib/useAsync';
+import { currencyName } from '../../lib/options';
 
 interface Line {
   accountId: number;
@@ -110,7 +111,7 @@ export default function StatementsPage() {
       <header>
         <strong>{business.name}</strong>
         <span>
-          {titles[tab]} · {ranged ? `${formatDate(period.from)} – ${formatDate(period.to)}` : t('as of {date}', { date: formatDate(asOf) })} · {business.currency}
+          {titles[tab]} · {ranged ? `${formatDate(period.from)} – ${formatDate(period.to)}` : t('as of {date}', { date: formatDate(asOf) })} · {currencyName(business.currency)}
         </span>
       </header>
       <table className="table">

@@ -4,6 +4,7 @@ import { useAuth, useBusiness } from '../auth/AuthContext';
 import { useT } from '../i18n/I18nProvider';
 import { formatDateTime, movementLabels } from '../lib/format';
 import { DataTable } from './ui';
+import { reasonText } from '../lib/serverText';
 
 export default function MovementTable({ rows, product = true }: { rows: (Movement & { branchId?: number })[]; product?: boolean }) {
   const t = useT();
@@ -29,10 +30,10 @@ export default function MovementTable({ rows, product = true }: { rows: (Movemen
                 <Link to={`/sales/${m.saleId}`} className="mono">
                   {m.receiptNumber}
                 </Link>{' '}
-                {m.reason}
+                {reasonText(t, m.reason)}
               </>
             ) : (
-              m.reason
+              reasonText(t, m.reason)
             ),
         },
         { head: t('By'), cell: (m) => m.userName },

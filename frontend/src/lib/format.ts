@@ -1,9 +1,20 @@
 import type { Business, MovementType, PaymentMethod, SaleStatus } from '../api/types';
 import { dateLocale } from '../i18n/core';
+import { defaultCurrency } from './options';
+
+/** "TSh 12,500", the way it is written in Tanzania. Cents are not used there, so they show only when an amount has them. */
+function formatShillings(amount: number): string {
+  const digits = Number.isInteger(Math.round(amount * 100) / 100) ? 0 : 2;
+  return new Intl.NumberFormat(undefined, { style: 'currency', currency: 'TZS', minimumFractionDigits: digits, maximumFractionDigits: digits })
+    .formatToParts(amount)
+    .map((p) => (p.type === 'currency' ? 'TSh' : p.value))
+    .join('');
+}
 
 export function formatMoney(amount: number | undefined | null, currency: string): string {
   if (amount === undefined || amount === null || Number.isNaN(amount)) return '–';
   try {
+    if (currency === 'TZS') return formatShillings(amount);
     return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(amount);
   } catch {
     return `${currency} ${amount.toFixed(2)}`;
@@ -98,7 +109,7 @@ export function formatNumber(n: number | undefined | null): string {
 }
 
 export function money(business: Business | null | undefined) {
-  const currency = business?.currency ?? 'USD';
+  const currency = business?.currency ?? defaultCurrency;
   return (amount: number | undefined | null) => formatMoney(amount, currency);
 }
 

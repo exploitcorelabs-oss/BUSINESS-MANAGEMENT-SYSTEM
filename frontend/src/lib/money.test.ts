@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cartTotals, lineTotals, paymentStatus, taxInGross, taxOnNet, toCents } from './money.ts';
+import { cartTotals, inputAmount, lineTotals, paymentStatus, taxInGross, taxOnNet, toCents } from './money.ts';
 
 test('toCents parses money safely', () => {
   assert.equal(toCents('2.5'), 250);
@@ -33,4 +33,11 @@ test('payment rules', () => {
   assert.ok(!paymentStatus(580, [{ method: 'CARD', amountCents: 600 }]).ok);
   assert.ok(!paymentStatus(580, [{ method: 'CASH', amountCents: 500 }]).ok);
   assert.equal(paymentStatus(580, [{ method: 'CASH', amountCents: 500 }]).remaining, 80);
+});
+
+test('amounts go into inputs without empty cents', () => {
+  assert.equal(inputAmount(12500), '12500');
+  assert.equal(inputAmount(100), '100');
+  assert.equal(inputAmount(0), '0');
+  assert.equal(inputAmount(12500.5), '12500.50');
 });

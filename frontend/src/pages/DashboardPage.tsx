@@ -228,14 +228,15 @@ export default function DashboardPage() {
                     <ul className="feed">
                       {d.recent.map((r, i) => {
                         const [label, icon, to] = recentKinds[r.kind];
+                        const reference = r.reference && r.kind === 'EXPENSE' ? t(r.reference) : r.reference;
                         return (
                           <li key={i}>
                             <Icon name={icon} />
                             <span>
-                              <Link to={to(r.id)}>{r.party ?? r.reference ?? t(label)}</Link>
+                              <Link to={to(r.id)}>{r.party ?? reference ?? t(label)}</Link>
                               <span className="muted small" style={{ display: 'block' }}>
                                 {t(label)}
-                                {r.party && r.reference ? ` ${r.reference}` : ''} · {formatDateTime(r.createdAt, business.timezone)}
+                                {r.party && reference ? ` ${reference}` : ''} · {formatDateTime(r.createdAt, business.timezone)}
                               </span>
                             </span>
                             <span className={'strong' + (r.amount < 0 ? ' text-bad' : '')}>{fmt(r.amount)}</span>

@@ -7,6 +7,7 @@ import { formatDate, money, todayIn } from '../../lib/format';
 import { sourceLabels } from '../../lib/labels';
 import { fromCents, toCents } from '../../lib/money';
 import { useAsync } from '../../lib/useAsync';
+import { memoText } from '../../lib/serverText';
 
 interface Reconcile {
   reconciledBalance: number;
@@ -74,7 +75,7 @@ export default function ReconcilePage() {
                             <input type="checkbox" checked={ticked.includes(l.id)} onChange={(e) => setTicked(e.target.checked ? [...ticked, l.id] : ticked.filter((x) => x !== l.id))} />
                             <span>
                               {t(sourceLabels[l.sourceType] ?? l.sourceType)}
-                              <span className="sub">{l.memo}</span>
+                              <span className="sub">{memoText(t, l)}</span>
                             </span>
                           </label>
                         ),

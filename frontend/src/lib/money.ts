@@ -92,3 +92,8 @@ export function paymentStatus(totalCents: number, payments: PaymentInput[]) {
   const ok = error === null && tendered >= totalCents && (payments.length > 0 || totalCents === 0);
   return { tendered, remaining, change, error, ok };
 }
+
+/** An amount as it is put into an input: "12500", or "12500.50" when there are cents. */
+export function inputAmount(amount: number): string {
+  return amount.toFixed(2).replace('.00', '');
+}

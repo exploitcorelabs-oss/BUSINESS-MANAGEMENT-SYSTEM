@@ -5,21 +5,16 @@ import type { LoginResponse } from '../../api/types';
 import { useAuth } from '../../auth/AuthContext';
 import { Alert, ErrorBanner, Field, PasswordInput, useSave } from '../../components/ui';
 import { useI18n } from '../../i18n/I18nProvider';
-import { currencies, timezones } from '../../lib/options';
+import { currencies, currencyName, defaultCurrency, timezones } from '../../lib/options';
 import AuthLayout from './AuthLayout';
 
-const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-const zoneCurrency: Record<string, string> = {
-  'Africa/Nairobi': 'KES', 'Africa/Dar_es_Salaam': 'TZS', 'Africa/Kampala': 'UGX', 'Africa/Kigali': 'RWF', 'Africa/Lagos': 'NGN',
-  'Africa/Accra': 'GHS', 'Africa/Johannesburg': 'ZAR', 'Africa/Addis_Ababa': 'ETB', 'Africa/Lusaka': 'ZMW', 'Africa/Cairo': 'EGP',
-  'Europe/London': 'GBP', 'Asia/Kolkata': 'INR', 'Asia/Dubai': 'AED',
-};
+const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Dar_es_Salaam';
 
 export default function RegisterPage() {
   const { signIn } = useAuth();
   const { t, lang } = useI18n();
   const [open, setOpen] = useState<boolean | null>(null);
-  const [form, setForm] = useState({ businessName: '', ownerName: '', email: '', password: '', currency: zoneCurrency[zone] ?? 'USD', timezone: zone });
+  const [form, setForm] = useState({ businessName: '', ownerName: '', email: '', password: '', currency: defaultCurrency, timezone: zone });
   const save = useSave();
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
 
@@ -55,7 +50,9 @@ export default function RegisterPage() {
           <Field label={t('Currency')} error={save.field('currency')}>
             <select value={form.currency} onChange={set('currency')}>
               {currencies.map((c) => (
-                <option key={c}>{c}</option>
+                <option key={c} value={c}>
+                  {currencyName(c)}
+                </option>
               ))}
             </select>
           </Field>

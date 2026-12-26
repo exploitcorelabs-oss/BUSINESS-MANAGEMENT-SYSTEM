@@ -78,6 +78,7 @@ export default function Layout() {
           <BranchSwitch />
           <span className="spacer" />
           <GlobalSearch />
+          <LanguageSwitch />
           <NotificationBell />
           <ProfileMenu />
         </header>
@@ -328,11 +329,6 @@ function ProfileMenu() {
           {item('/account', 'person', t('My account'))}
           {item('/account/security', 'shield', t('Password and security'))}
           {item('/account/notifications', 'bell', t('Notification preferences'))}
-          <div className="menu-group">
-            <div className="menu-item" style={{ cursor: 'default', background: 'none' }}>
-              {t('Language')} <span className="end">{<LanguageSwitch />}</span>
-            </div>
-          </div>
           <div className="menu-group">
             <button className="menu-item" onClick={signOut}>
               <Icon name="logout" /> {t('Sign out')}
