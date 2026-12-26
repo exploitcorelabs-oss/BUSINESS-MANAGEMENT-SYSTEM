@@ -11,7 +11,7 @@ import Receipt from '../components/Receipt';
 import { useT } from '../i18n/I18nProvider';
 import { DataState, Empty, ErrorBanner, Field, FormModal, Modal } from '../components/ui';
 import { formatDateTime, money, moneyMethods, paymentLabels, uuid } from '../lib/format';
-import { cartTotals, fromCents, lineTotals, paymentStatus, toCents } from '../lib/money';
+import { cartTotals, fromCents, inputAmount, lineTotals, paymentStatus, toCents } from '../lib/money';
 import { useAsync, useDebounced } from '../lib/useAsync';
 
 interface CartLine {
@@ -480,7 +480,7 @@ export default function CheckoutPage() {
             setLines((prev) =>
               prev.map((l) => {
                 const off = Math.round((toCents(l.product.sellingPrice) * l.quantity * pct) / 100);
-                return { ...l, discount: off > 0 ? fromCents(off).toFixed(2) : '' };
+                return { ...l, discount: off > 0 ? inputAmount(fromCents(off)) : '' };
               }),
             );
             setDiscounting(false);
@@ -699,7 +699,7 @@ function PaymentModal({
   const business = useBusiness();
   const t = useT();
   const fmt = money(business);
-  const [rows, setRows] = useState<PaymentRow[]>(() => [{ method: moneyMethods(business)[0], amount: fromCents(totalCents).toFixed(2), reference: '' }]);
+  const [rows, setRows] = useState<PaymentRow[]>(() => [{ method: moneyMethods(business)[0], amount: inputAmount(fromCents(totalCents)), reference: '' }]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submitting = useRef(false);
@@ -720,8 +720,8 @@ function PaymentModal({
 
   const setRow = (i: number, patch: Partial<PaymentRow>) => setRows((prev) => prev.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const addRow = (method: PaymentMethod) =>
-    setRows((prev) => [...prev, { method, amount: status.remaining > 0 ? fromCents(status.remaining).toFixed(2) : '', reference: '' }]);
-  const payAll = (method: PaymentMethod) => setRows([{ method, amount: fromCents(totalCents).toFixed(2), reference: '' }]);
+    setRows((prev) => [...prev, { method, amount: status.remaining > 0 ? inputAmount(fromCents(status.remaining)) : '', reference: '' }]);
+  const payAll = (method: PaymentMethod) => setRows([{ method, amount: inputAmount(fromCents(totalCents)), reference: '' }]);
 
   const complete = async (e?: FormEvent) => {
     e?.preventDefault();
@@ -757,7 +757,7 @@ function PaymentModal({
         {rows.length === 1 && rows[0].method === 'CASH' && (
           <div className="quick-cash" role="group" aria-label={t('Cash received')}>
             {cashOffers(totalCents).map((c) => (
-              <button type="button" key={c} className="btn btn-small" onClick={() => setRow(0, { amount: fromCents(c).toFixed(2) })}>
+              <button type="button" key={c} className="btn btn-small" onClick={() => setRow(0, { amount: inputAmount(fromCents(c)) })}>
                 {c === totalCents ? t('Exact') : fmt(fromCents(c))}
               </button>
             ))}

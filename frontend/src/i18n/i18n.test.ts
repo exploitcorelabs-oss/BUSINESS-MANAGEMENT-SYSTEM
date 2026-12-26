@@ -20,7 +20,7 @@ function englishTexts(): Map<string, string> {
   // Maps of labels that are shown through t(labels[key]).
   const labelFiles = ['lib/format.ts', 'lib/labels.ts', 'lib/reports.ts', 'components/Layout.tsx', 'components/nav.ts', 'components/Notifications.tsx', 'pages/AccountPage.tsx', 'pages/DashboardPage.tsx', 'pages/OnboardingPage.tsx', 'pages/money/ExpensesPage.tsx', 'pages/money/StatementsPage.tsx', 'pages/purchasing/SupplierPage.tsx', 'pages/settings/SettingsPage.tsx', 'components/Statement.tsx', 'pages/sales/ShiftPage.tsx', 'pages/sales/DocumentsPage.tsx'];
   for (const { file, text } of sources.filter((s) => labelFiles.includes(s.file.replace(/\\/g, '/')))) {
-    for (const m of text.matchAll(/^\s+[A-Z_]+: '([A-Z][^']*)',?$/gm)) found.set(m[1], file);
+    for (const m of text.matchAll(/^\s+[A-Z_]+: '([A-Z0-9][^']*)',?$/gm)) found.set(m[1], file);
     for (const m of text.matchAll(/\b(?:label|text|title): '([^']*)'/g)) found.set(m[1], file);
     for (const m of text.matchAll(/^\s+\['\w+', '([^']*)'\],$/gm)) found.set(m[1], file);
   }

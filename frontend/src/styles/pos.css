@@ -12,8 +12,8 @@
 .tile:hover { border-color: #8fa2a7; border-left-color: var(--tile, #8fa2a7); }
 .tile:active { background: var(--primary-soft); }
 .tile .name { font-weight: 580; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.tile .meta { display: flex; justify-content: space-between; align-items: baseline; gap: 0.4rem; }
-.tile .meta .stock { font-size: 0.85rem; color: var(--muted); }
+.tile .meta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 0.4rem; }
+.tile .meta .stock { white-space: nowrap; font-size: 0.85rem; color: var(--muted); }
 .tile.out { background: var(--sunken); }
 .tile .in-cart { position: absolute; top: -6px; right: -6px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--ink); color: #fff; font-size: 0.82rem; font-weight: 640; line-height: 22px; text-align: center; }
 .cart { display: flex; flex-direction: column; min-height: 0; background: #fff; border-left: 1px solid var(--border); }

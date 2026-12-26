@@ -4,6 +4,7 @@ import { useT } from '../i18n/I18nProvider';
 import { money } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { FormModal, useToast } from './ui';
+import { inputAmount } from '../lib/money';
 
 export default function PaySupplierModal({ supplierId, name, owed, amount, onClose, onDone }: { supplierId: number; name: string; owed: number; amount?: number; onClose: () => void; onDone: () => void }) {
   const t = useT();
@@ -16,7 +17,7 @@ export default function PaySupplierModal({ supplierId, name, owed, amount, onClo
       title={t('Pay {name}', { name })}
       intro={t('You owe {amount}. The payment settles the oldest invoices first.', { amount: fmt(owed) })}
       submitLabel={t('Record payment')}
-      initial={{ amount: (amount ?? owed).toFixed(2) }}
+      initial={{ amount: inputAmount(amount ?? owed) }}
       fields={[
         { name: 'accountId', label: t('Paid from'), type: 'select', half: true, required: true, options: accounts.data.map((a) => [String(a.id), t(a.name)]) },
         { name: 'amount', label: t('Amount'), type: 'money', min: '0.01', required: true, half: true },

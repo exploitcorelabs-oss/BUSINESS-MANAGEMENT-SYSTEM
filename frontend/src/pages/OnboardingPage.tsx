@@ -9,6 +9,7 @@ import { Alert, ErrorBanner, Field, Switch, useSave } from '../components/ui';
 import { useT } from '../i18n/I18nProvider';
 import { paymentLabels, todayIn } from '../lib/format';
 import { businessSizes, businessTypes, moduleLabels, moduleTexts, roleLabels } from '../lib/labels';
+import { currencyName } from '../lib/options';
 import { suggestedModules } from '../lib/setup';
 
 const stepNames = ['Your business', 'Type and size', 'Money and tax', 'What you need', 'Your team', 'Products and balances'];
@@ -155,7 +156,7 @@ export default function OnboardingPage() {
         {step === 2 &&
           frame(
             t('How do you charge?'),
-            t('Amounts are kept in {currency}. If you do not charge tax, leave the rate at 0.', { currency: form.currency }),
+            t('Amounts are kept in {currency}. If you do not charge tax, leave the rate at 0.', { currency: currencyName(form.currency) }),
             <>
               <div className="grid-3">
                 <Field label={t('Tax name')} error={save.field('taxLabel')} hint={t('For example VAT')}>

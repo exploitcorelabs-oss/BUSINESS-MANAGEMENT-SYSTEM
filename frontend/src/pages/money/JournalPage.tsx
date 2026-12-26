@@ -12,6 +12,7 @@ import { formatDate, money, todayIn } from '../../lib/format';
 import { manualSources, optionsOf, sourceLabels } from '../../lib/labels';
 import { fromCents, toCents } from '../../lib/money';
 import { useAsync, useDebounced } from '../../lib/useAsync';
+import { memoText } from '../../lib/serverText';
 
 interface Entry {
   id: number;
@@ -82,7 +83,7 @@ export default function JournalPage() {
                 <article key={e.id}>
                   <header>
                     <span>
-                      <span className="mono">{e.entryNumber}</span> <strong>{t(sourceLabels[e.sourceType] ?? e.sourceType)}</strong> <span className="muted">{e.memo}</span>
+                      <span className="mono">{e.entryNumber}</span> <strong>{t(sourceLabels[e.sourceType] ?? e.sourceType)}</strong> <span className="muted">{memoText(t, e)}</span>
                     </span>
                     <span className="muted small">
                       {[formatDate(e.entryDate), branches.length > 1 && e.branchName, e.userName].filter(Boolean).join(' · ')}{' '}

@@ -4,7 +4,8 @@ import type { AuditEntry, Page } from '../../api/types';
 import { useBusiness } from '../../auth/AuthContext';
 import { DataState, DataTable, Empty, Pagination } from '../../components/ui';
 import { useT } from '../../i18n/I18nProvider';
-import { formatDateTime } from '../../lib/format';
+import { formatDateTime, paymentLabels } from '../../lib/format';
+import { detailLabels, roleLabels } from '../../lib/labels';
 import { useAsync } from '../../lib/useAsync';
 
 export const auditActions = [
@@ -22,10 +23,26 @@ export const auditActions = [
 // SALE_COMPLETED -> "Sale completed"; the English label is then translated with t().
 export const prettyAction = (a: string) => a.charAt(0) + a.slice(1).toLowerCase().replace(/_/g, ' ');
 
-function detailsText(details?: string) {
+const valueLabels: Record<string, string> = { ...paymentLabels, ...roleLabels };
+
+/** The recorded details as readable text: "Amount: 5000, Payment method: Cash". */
+function detailText(value: unknown, t: (text: string) => string): string {
+  if (value === null || value === undefined) return '–';
+  if (typeof value === 'boolean') return value ? t('Yes') : t('No');
+  if (Array.isArray(value)) return value.map((v) => detailText(v, t)).join(', ');
+  if (typeof value === 'object') {
+    return Object.entries(value)
+      .map(([k, v]) => `${t(detailLabels.get(k) ?? k)}: ${k === 'category' ? t(String(v)) : detailText(v, t)}`)
+      .join(', ');
+  }
+  const text = String(value);
+  return text in valueLabels ? t(valueLabels[text]) : text;
+}
+
+function detailsText(details: string | undefined, t: (text: string) => string) {
   if (!details) return '';
   try {
-    return JSON.stringify(JSON.parse(details), null, 0).replace(/[{}"[\]]/g, '').replace(/,/g, ', ').replace(/:/g, ': ');
+    return detailText(JSON.parse(details), t);
   } catch {
     return details;
   }
@@ -73,7 +90,7 @@ export default function AuditSection() {
                   cell: (e) => (
                     <>
                       {t(prettyAction(e.action))}
-                      <span className="sub details">{detailsText(e.details)}</span>
+                      <span className="sub details">{detailsText(e.details, t)}</span>
                     </>
                   ),
                 },

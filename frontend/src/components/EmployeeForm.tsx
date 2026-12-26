@@ -6,6 +6,7 @@ import { todayIn } from '../lib/format';
 import { employmentTypes, optionsOf } from '../lib/labels';
 import { useAsync } from '../lib/useAsync';
 import { FormModal } from './ui';
+import { inputAmount } from '../lib/money';
 
 export interface Employee {
   id: number;
@@ -62,7 +63,7 @@ export default function EmployeeForm({ employee, onClose, onSaved }: { employee?
         userId: String(employee?.userId ?? ''),
         employmentType: employee?.employmentType ?? 'FULL_TIME',
         hireDate: employee ? (employee.hireDate ?? '') : today,
-        baseSalary: employee?.baseSalary != null ? employee.baseSalary.toFixed(2) : '',
+        baseSalary: employee?.baseSalary != null ? inputAmount(employee.baseSalary) : '',
         leaveDays: String(employee?.leaveDays ?? 21),
         active: employee?.active ?? true,
       }}

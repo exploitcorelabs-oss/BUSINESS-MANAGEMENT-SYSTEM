@@ -9,7 +9,7 @@ import { Alert, Empty, ErrorBanner, Field, PageHead, Switch, useSave, useToast }
 import { useT } from '../../i18n/I18nProvider';
 import { paymentLabels } from '../../lib/format';
 import { businessSizes, businessTypes, optionsOf } from '../../lib/labels';
-import { currencies, timezones } from '../../lib/options';
+import { currencies, currencyName, timezones } from '../../lib/options';
 import { ModuleSwitches } from '../OnboardingPage';
 import AuditSection from './AuditSection';
 import BranchesSection from './BranchesSection';
@@ -159,7 +159,9 @@ function Company() {
               <Field label={t('Currency')} error={error('currency')} hint={t('Changing it does not convert past amounts')}>
                 <select value={f.currency} onChange={(e) => set({ currency: e.target.value })}>
                   {(currencies.includes(f.currency) ? currencies : [f.currency, ...currencies]).map((c) => (
-                    <option key={c}>{c}</option>
+                    <option key={c} value={c}>
+                      {currencyName(c)}
+                    </option>
                   ))}
                 </select>
               </Field>

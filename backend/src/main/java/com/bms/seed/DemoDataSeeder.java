@@ -92,20 +92,20 @@ public class DemoDataSeeder implements ApplicationRunner {
         AppUser[] people = tx.execute(status -> {
             Business b = new Business();
             b.setName("Demo Corner Shop");
-            b.setCurrency("USD");
-            b.setTimezone("Africa/Nairobi");
+            b.setCurrency("TZS");
+            b.setTimezone("Africa/Dar_es_Salaam");
             b.setPricesIncludeTax(false);
-            b.setDefaultTaxRate(new BigDecimal("16.000"));
+            b.setDefaultTaxRate(new BigDecimal("18.000"));
             b.setTaxLabel("VAT");
             b.setDiscountsEnabled(true);
             b.setReceiptPrefix("DCS");
             b.setNextReceiptNumber(1);
             b.setNextRefundNumber(1);
             b.setAddress("12 Market Street");
-            b.setPhone("+1 555 0100");
+            b.setPhone("+255 700 000 100");
             b.setReceiptFooter("Thank you for shopping with us!");
             b.setOnboardingCompleted(true);
-            setup.create(b);
+            setup.create(b, "en");
             return new AppUser[]{
                     user(b, OWNER_EMAIL, "Olivia Owner", Role.OWNER),
                     user(b, MANAGER_EMAIL, "Mark Manager", Role.MANAGER),
@@ -115,16 +115,16 @@ public class DemoDataSeeder implements ApplicationRunner {
         actAs(people[1]);
         List<Product> catalogue = tx.execute(status -> {
             List<Product> list = new ArrayList<>();
-            list.add(product("Mineral Water 500ml", "6001234500011", "Drinks", "0.80", "0.35", 120, 24, "16"));
-            list.add(product("Orange Juice 1L", "6001234500028", "Drinks", "2.50", "1.40", 40, 10, "16"));
-            list.add(product("Cola 330ml Can", "6001234500035", "Drinks", "1.20", "0.55", 96, 24, "16"));
-            list.add(product("White Bread Loaf", "6001234500042", "Bakery", "1.60", "0.90", 25, 8, "0"));
-            list.add(product("Fresh Milk 1L", "6001234500059", "Dairy", "1.30", "0.85", 30, 10, "0"));
-            list.add(product("Eggs (Tray of 12)", "6001234500066", "Dairy", "3.80", "2.60", 15, 5, "0"));
-            list.add(product("Long Grain Rice 2kg", "6001234500073", "Groceries", "4.50", "3.10", 20, 6, "16"));
-            list.add(product("Cooking Oil 1L", "6001234500080", "Groceries", "3.20", null, 18, 6, "16"));
-            list.add(product("Bath Soap Bar", "6001234500097", "Household", "0.95", "0.45", 4, 10, "16"));
-            list.add(product("Phone Charger Cable", null, "Electronics", "6.00", "2.50", 12, 3, "16"));
+            list.add(product("Mineral Water 500ml", "6001234500011", "Drinks", "1000", "600", 120, 24, "18"));
+            list.add(product("Orange Juice 1L", "6001234500028", "Drinks", "4500", "3200", 40, 10, "18"));
+            list.add(product("Cola 330ml Can", "6001234500035", "Drinks", "1500", "900", 96, 24, "18"));
+            list.add(product("White Bread Loaf", "6001234500042", "Bakery", "2500", "1700", 25, 8, "0"));
+            list.add(product("Fresh Milk 1L", "6001234500059", "Dairy", "3000", "2200", 30, 10, "0"));
+            list.add(product("Eggs (Tray of 12)", "6001234500066", "Dairy", "6000", "4500", 15, 5, "0"));
+            list.add(product("Long Grain Rice 2kg", "6001234500073", "Groceries", "8000", "6200", 20, 6, "18"));
+            list.add(product("Cooking Oil 1L", "6001234500080", "Groceries", "6500", null, 18, 6, "18"));
+            list.add(product("Bath Soap Bar", "6001234500097", "Household", "2000", "1200", 4, 10, "18"));
+            list.add(product("Phone Charger Cable", null, "Electronics", "10000", "5000", 12, 3, "18"));
             return list;
         });
         tx.executeWithoutResult(status -> inventory.receive(new InventoryDtos.ReceiveRequest(
@@ -134,12 +134,12 @@ public class DemoDataSeeder implements ApplicationRunner {
             Customer c = new Customer();
             c.setBusinessId(catalogue.get(0).getBusinessId());
             c.setName("Jane Regular");
-            c.setPhone("+1 555 0199");
+            c.setPhone("+255 700 000 199");
             return customers.save(c);
         });
 
         actAs(people[2]);
-        sale(null, List.of(line(catalogue.get(0), 2), line(catalogue.get(3), 1)), PaymentMethod.CASH, "5.00");
+        sale(null, List.of(line(catalogue.get(0), 2), line(catalogue.get(3), 1)), PaymentMethod.CASH, "10000");
         sale(regular.getId(), List.of(line(catalogue.get(6), 1), line(catalogue.get(4), 2)), PaymentMethod.CARD, null);
         sale(null, List.of(line(catalogue.get(2), 6)), PaymentMethod.MOBILE_MONEY, null);
     }

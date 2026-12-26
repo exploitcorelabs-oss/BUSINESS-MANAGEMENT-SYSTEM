@@ -85,7 +85,7 @@ public class AuthService {
         b.setNextRefundNumber(1);
         if (req.businessType() != null) b.setBusinessType(req.businessType());
         if (req.businessSize() != null) b.setBusinessSize(req.businessSize());
-        setup.create(b);
+        setup.create(b, req.language());
 
         AppUser owner = new AppUser();
         owner.setBusiness(b);

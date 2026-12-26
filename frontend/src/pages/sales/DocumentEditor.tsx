@@ -9,7 +9,7 @@ import ProductSearch from '../../components/ProductSearch';
 import { DataTable, Empty, ErrorBanner, Field, PageHead, Spinner, useSave, useToast } from '../../components/ui';
 import { useT } from '../../i18n/I18nProvider';
 import { addDays, money, todayIn, uuid } from '../../lib/format';
-import { cartTotals, fromCents, lineTotals } from '../../lib/money';
+import { cartTotals, fromCents, inputAmount, lineTotals } from '../../lib/money';
 import type { DocDetail } from './DocumentPage';
 
 interface Line {
@@ -47,7 +47,7 @@ export default function DocumentEditor({ kind }: { kind: 'QUOTE' | 'ORDER' | 'IN
         setCustomer(await api.get<Customer>(`/api/customers/${d.customerId}`));
         setDueDate(d.dueDate ?? '');
         setNote(d.note ?? '');
-        setLines(d.items.map((i) => ({ productId: i.productId, name: i.productName, quantity: String(i.quantity), unitPrice: i.unitPrice.toFixed(2), discount: i.discountAmount ? i.discountAmount.toFixed(2) : '', taxRate: i.taxRate })));
+        setLines(d.items.map((i) => ({ productId: i.productId, name: i.productName, quantity: String(i.quantity), unitPrice: inputAmount(i.unitPrice), discount: i.discountAmount ? inputAmount(i.discountAmount) : '', taxRate: i.taxRate })));
         setReady(true);
       });
     } else if (customerId) {
@@ -60,7 +60,7 @@ export default function DocumentEditor({ kind }: { kind: 'QUOTE' | 'ORDER' | 'IN
     setLines((all) =>
       all.some((l) => l.productId === p.id)
         ? all.map((l) => (l.productId === p.id ? { ...l, quantity: String(Number(l.quantity || 0) + 1) } : l))
-        : [...all, { productId: p.id, name: p.name, quantity: '1', unitPrice: p.sellingPrice.toFixed(2), discount: '', taxRate: p.taxRate }],
+        : [...all, { productId: p.id, name: p.name, quantity: '1', unitPrice: inputAmount(p.sellingPrice), discount: '', taxRate: p.taxRate }],
     );
   const edit = (productId: number, patch: Partial<Line>) => setLines(lines.map((l) => (l.productId === productId ? { ...l, ...patch } : l)));
   const calc = lines.map((l) => ({ unitPrice: Number(l.unitPrice || 0), quantity: Math.floor(Number(l.quantity || 0)), discount: Number(l.discount || 0), taxRate: l.taxRate }));
